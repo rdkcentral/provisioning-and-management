@@ -2387,9 +2387,13 @@ int findLocalPortAvailable()
 
 /* Returns TRUE when device.properties BUILD_TYPE=prod and if device.properties file does not exists */
 /* else FALSE */
-#if !defined(_CBR2_PRODUCT_REQ_)
 BOOL isProdHardened(void)
 {
+
+#if !defined(CBR2_PRODUCT_REQ)
+return FALSE;
+}
+#else
     char buildType[6] = {0};
 
     if (CheckAndGetDevicePropertiesEntry(buildType, sizeof(buildType) - 1, "BUILD_TYPE") != 0)
@@ -2524,7 +2528,6 @@ int setXOpsReverseSshTrigger(char *input) {
 
         else {
     #endif
-    #if !defined(_CBR2_PRODUCT_REQ_)		
                 if (!isProdHardened()) {
                     CcspTraceInfo(("[%s] ReverseSSH arguments = %s %s  \n",__FUNCTION__,reverseSSHArgs,nonshortsHostLogin));
                     int ret = v_secure_system(sshCommand " start %s%s", reverseSSHArgs,nonshortsHostLogin);
@@ -2536,13 +2539,6 @@ int setXOpsReverseSshTrigger(char *input) {
                     CcspTraceError(("[%s] SHORTS_MANDATORY_NON_SHORTS_BLOCKED : plain reverse SSH trigger rejected on prod-built device \n", __FUNCTION__));
                     return NOK;
                 }
-    #else
-        CcspTraceInfo(("[%s] ReverseSSH arguments = %s %s  \n",__FUNCTION__,reverseSSHArgs,nonshortsHostLogin));
-                int ret = v_secure_system(sshCommand " start %s%s", reverseSSHArgs,nonshortsHostLogin);
-                if (ret != 0) {
-                    CcspTraceError(("[%s] Reverse SSH start failed with return code %d\n", __FUNCTION__, ret));
-		}
-    #endif
     #ifdef ENABLE_SHORTS
         }
     #endif
