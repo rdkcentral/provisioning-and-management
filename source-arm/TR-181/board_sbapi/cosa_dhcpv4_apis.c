@@ -1770,7 +1770,10 @@ CosaDmlDhcpcSetSentOptionValues
     CHAR            inst_str[64];    
     ULONG           i = 0;
     errno_t         rc = -1;
-    
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char wanInterface[BUFLEN_32] = {'\0'};
+#endif
+
     ULOGF(ULOG_SYSTEM, UL_DHCP, "%s: ulClientInstanceNumber %d,ulIndex %d, ulInstanceNumber %d\n", 
           __FUNCTION__, ulClientInstanceNumber, ulIndex, ulInstanceNumber);
           
@@ -1778,7 +1781,10 @@ CosaDmlDhcpcSetSentOptionValues
     {
         return ANSC_STATUS_FAILURE;
     }
-    
+#if defined(FEATURE_RDKB_MULTIWAN)
+    PandM_GetWanInterface(wanInterface);
+#endif
+
     for (i = 0; i < g_Dhcp4ClientNum; i++)
     {
         if ( CH_g_dhcpv4_client[i].Cfg.InstanceNumber ==  ulClientInstanceNumber)
@@ -1793,7 +1799,11 @@ CosaDmlDhcpcSetSentOptionValues
             rc = STRCPY_S_NOCLOBBER(g_dhcpv4_client_sent[i][ulIndex].Alias, sizeof(g_dhcpv4_client_sent[i][ulIndex].Alias), pAlias);
             ERR_CHK(rc);
 
+#if defined(FEATURE_RDKB_MULTIWAN)
+            if( !_ansc_strncmp(CH_g_dhcpv4_client[i].Cfg.Interface, wanInterface, sizeof(wanInterface)))
+#else
             if( !_ansc_strncmp(CH_g_dhcpv4_client[i].Cfg.Interface, COSA_DML_DHCPV4_CLIENT_IFNAME, _ansc_strlen(COSA_DML_DHCPV4_CLIENT_IFNAME)))
+#endif
             {                
                 rc = sprintf_s(inst_str, sizeof(inst_str), "%lu", ulInstanceNumber);
                 if(rc < EOK)
@@ -1805,7 +1815,11 @@ CosaDmlDhcpcSetSentOptionValues
             }
             else
             {
+#if defined(FEATURE_RDKB_MULTIWAN)
+                ULOGF(ULOG_SYSTEM, UL_DHCP, "%s: not %s nor lan0, New Interface %s\n", __FUNCTION__, wanInterface, CH_g_dhcpv4_client[i].Cfg.Interface);
+#else
                 ULOGF(ULOG_SYSTEM, UL_DHCP, "%s: not " COSA_DML_DHCPV4_CLIENT_IFNAME " nor lan0, New Interface %s\n", __FUNCTION__, CH_g_dhcpv4_client[i].Cfg.Interface);
+#endif
                 rc = sprintf_s(inst_str, sizeof(inst_str), "%lu", ulInstanceNumber);
                 if(rc < EOK)
                 {
