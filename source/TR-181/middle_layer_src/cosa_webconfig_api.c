@@ -989,6 +989,14 @@ pErr Process_PF_WebConfigRequest(void *Data)
 
 
         pthread_mutex_lock(&one_to_one_nat_cache_lock);
+        if (update_one_to_one_nat_cache() != 0)
+        {
+            CcspTraceError(("%s: Failed to refresh NAT cache; preserving existing configuration\n", __FUNCTION__));
+            execRetVal->ErrorCode = SYSCFG_FAILURE;
+            strncpy(execRetVal->ErrorMsg, "Failed to back up NAT configuration", sizeof(execRetVal->ErrorMsg)-1);
+            pthread_mutex_unlock(&one_to_one_nat_cache_lock);
+            return execRetVal;
+        }
     	backup_pf_cache(pf_cache,pf_cache_bkup,pf_cache_size);
     	pf_cache_size_bkup = pf_cache_size;
         one_to_one_nat_cache_bkup = one_to_one_nat_cache;
@@ -1050,6 +1058,16 @@ pErr Process_PF_WebConfigRequest(void *Data)
                 execRetVal->ErrorCode = SYSCFG_FAILURE;
                 strncpy(execRetVal->ErrorMsg, "Failed to build PF configuration", sizeof(execRetVal->ErrorMsg)-1);
             }
+
+            one_to_one_nat_first_id = 0;
+            if (apply_pf_cache_ToDB(pf_cache_bkup, pf_cache_size_bkup, gpfEnable) != 0)
+            {
+                CcspTraceError(("%s: failed to restore PF and NAT configuration after invalid blob\n", __FUNCTION__));
+                execRetVal->ErrorCode = SYSCFG_FAILURE;
+                strncpy(execRetVal->ErrorMsg, "Failed to restore existing configuration", sizeof(execRetVal->ErrorMsg)-1);
+            }
+            backup_pf_cache(pf_cache_bkup, pf_cache, pf_cache_size_bkup);
+            pf_cache_size = pf_cache_size_bkup;
 
             //portmappingdoc_destroy( rpm ); 
 
