@@ -1698,9 +1698,8 @@ Port_DelEntry
     {
         return -1;
     }
-    if ( pCosaContext->bNew )
+    if ( pCosaContext2->bNew )
     {
-        pCosaContext->bNew = FALSE;
         CosaBridgingRegDelInfo(NULL, pCosaContext2);
     }
     else 
