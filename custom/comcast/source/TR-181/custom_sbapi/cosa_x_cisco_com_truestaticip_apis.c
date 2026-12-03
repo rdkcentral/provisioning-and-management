@@ -2934,6 +2934,11 @@ CosaDmlTSIPRuleDelEntry
         strncpy(pEntry->Alias, utVal, sizeof(pEntry->Alias));
         //rc = strcpy_s(pEntry->Alias, sizeof(pEntry->Alias), utVal);
         //ERR_CHK(rc);
+        CcspTraceWarning(("%s: DBG Alias idx=%lu src='%s' srcLen=%lu destSize=%lu terminated=%d copied='%.*s'\n",
+                          __FUNCTION__, i+1, utVal, (unsigned long)strlen(utVal),
+                          (unsigned long)sizeof(pEntry->Alias),
+                          (memchr(pEntry->Alias, '\0', sizeof(pEntry->Alias)) != NULL),
+                          (int)sizeof(pEntry->Alias), pEntry->Alias));
 
         snprintf(utKey, sizeof(utKey), PT_MGMT_PREFIX"%lu_enabled", i+1);
         Utopia_RawGet(&ctx, NULL, utKey, utVal, sizeof(utVal));
@@ -2944,6 +2949,11 @@ CosaDmlTSIPRuleDelEntry
         strncpy(pEntry->Name, utVal, sizeof(pEntry->Name));
         //rc = strcpy_s(pEntry->Name, sizeof(pEntry->Name), utVal);
         //ERR_CHK(rc);
+        CcspTraceWarning(("%s: DBG Name idx=%lu src='%s' srcLen=%lu destSize=%lu terminated=%d copied='%.*s'\n",
+                          __FUNCTION__, i+1, utVal, (unsigned long)strlen(utVal),
+                          (unsigned long)sizeof(pEntry->Name),
+                          (memchr(pEntry->Name, '\0', sizeof(pEntry->Name)) != NULL),
+                          (int)sizeof(pEntry->Name), pEntry->Name));
 
         snprintf(utKey, sizeof(utKey), PT_MGMT_PREFIX"%lu_protocol", i+1);
         Utopia_RawGet(&ctx, NULL, utKey, utVal, sizeof(utVal));
@@ -2960,12 +2970,22 @@ CosaDmlTSIPRuleDelEntry
         strncpy(pEntry->IPRangeMin, utVal, sizeof(pEntry->IPRangeMin));
         //rc = strcpy_s(pEntry->IPRangeMin, sizeof(pEntry->IPRangeMin), utVal);
         //ERR_CHK(rc);
+        CcspTraceWarning(("%s: DBG IPRangeMin idx=%lu src='%s' srcLen=%lu destSize=%lu terminated=%d copied='%.*s'\n",
+                          __FUNCTION__, i+1, utVal, (unsigned long)strlen(utVal),
+                          (unsigned long)sizeof(pEntry->IPRangeMin),
+                          (memchr(pEntry->IPRangeMin, '\0', sizeof(pEntry->IPRangeMin)) != NULL),
+                          (int)sizeof(pEntry->IPRangeMin), pEntry->IPRangeMin));
 
         snprintf(utKey, sizeof(utKey), PT_MGMT_PREFIX"%lu_endIP", i+1);
         Utopia_RawGet(&ctx, NULL, utKey, utVal, sizeof(utVal));
         strncpy(pEntry->IPRangeMax, utVal, sizeof(pEntry->IPRangeMax));
         //rc = strcpy_s(pEntry->IPRangeMax, sizeof(pEntry->IPRangeMax), utVal);
         //ERR_CHK(rc);
+        CcspTraceWarning(("%s: DBG IPRangeMax idx=%lu src='%s' srcLen=%lu destSize=%lu terminated=%d copied='%.*s'\n",
+                          __FUNCTION__, i+1, utVal, (unsigned long)strlen(utVal),
+                          (unsigned long)sizeof(pEntry->IPRangeMax),
+                          (memchr(pEntry->IPRangeMax, '\0', sizeof(pEntry->IPRangeMax)) != NULL),
+                          (int)sizeof(pEntry->IPRangeMax), pEntry->IPRangeMax));
 
         snprintf(utKey, sizeof(utKey), PT_MGMT_PREFIX"%lu_startPort", i+1);
         Utopia_RawGet(&ctx, NULL, utKey, utVal, sizeof(utVal));
