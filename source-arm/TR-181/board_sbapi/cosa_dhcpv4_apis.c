@@ -3352,7 +3352,7 @@ int sbapi_get_dhcpv4_active_number(int index, ULONG minAddress, ULONG maxAddress
 		return(0);
 	}
 	while(fgets(buffer,sizeof(buffer),fp)){
-		if(sscanf((const char*)buffer,"%lu %19s %15s",&t1,mac,ip)<3){
+		if(sscanf((const char*)buffer,"%lu %20s %16s",&t1,mac,ip)<3){
 			continue;
 		}
         // compare subnet for correct pool
