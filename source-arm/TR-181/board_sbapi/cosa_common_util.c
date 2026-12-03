@@ -908,7 +908,6 @@ EvtDispterWanIpv6AddrsCallback(char *ip_addrs)
 #define PRESERVE_LOG_SCRIPT_DIR "/nvram2/logs//../preserveLogs/"
 
 /* Set when logs were preserved on WAN down and are yet to be uploaded. */
-volatile bool gPreservedLogsPending = false;
 const char *gPreserveLogDir = PRESERVE_LOG_DIR;
 
 static bool HasPreservedLogs(void)
@@ -932,16 +931,15 @@ static bool HasPreservedLogs(void)
     return found;
 }
 
-/* Upload preserved logs once after WAN comes back following a WAN down. */
+/* Upload any preserved logs when WAN is up; skipped if the preserve folder has none
+ * or an upload is already running (e.g. the post-boot upload from rdkbLogMonitor.sh). */
 static void UploadPreservedLogsOnWanUp(void)
 {
-    if (!gPreservedLogsPending)
-        return;
-    gPreservedLogsPending = false;
     if (HasPreservedLogs())
     {
-        CcspTraceInfo(("%s: wan-status changed to started; uploading preserved logs\n", __FUNCTION__));
-        system("/rdklogger/uploadRDKBLogs.sh '' HTTP '' true '' " PRESERVE_LOG_SCRIPT_DIR " true &");
+        CcspTraceInfo(("%s: WAN is up; uploading preserved logs\n", __FUNCTION__));
+	system("pidof uploadRDKBLogs.sh >/dev/null 2>&1 || pidof -x uploadRDKBLogs.sh >/dev/null 2>&1 || "
+               "/rdklogger/uploadRDKBLogs.sh '' HTTP '' true '' " PRESERVE_LOG_SCRIPT_DIR " true &");
     }
 }
 
@@ -964,7 +962,6 @@ EvtDispterWanStatusCallback(const char *value)
         {
             CcspTraceInfo(("%s: wan-status changed to stopped; preserving logs\n", __FUNCTION__));
             system("/rdklogger/backupLogs.sh false '' wan-stopped '' &");
-	    gPreservedLogsPending = true;
         }
         gWanStatus = false;
         return EVENT_WAN_STOPPED;

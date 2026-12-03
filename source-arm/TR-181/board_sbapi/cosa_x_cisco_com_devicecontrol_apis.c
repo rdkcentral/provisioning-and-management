@@ -434,12 +434,11 @@ bool IsPortOverlapWithPFPorts(int mgmtport)
         CcspTraceDebug(("%s %d- PFR namespace Not enabled \n",__FUNCTION__,__LINE__));
         continue;
       }
-      char sdport[10];
-      char edport[10];
+      char sdport[11] = {0};
+      char edport[11] = {0};
       char portrange[30];
       portrange[0]='\0';
-      sdport[0] = '\0';
-      edport[0] = '\0';
+
       rc = syscfg_get(namespace, "external_port_range", portrange, sizeof(portrange));
       if (0 != rc || '\0' == portrange[0]) {
          continue;
@@ -529,12 +528,11 @@ bool IsPortOverlapWithPTPorts(int mgmtport)
       } else if ( (0 == strcmp("0", query)) || (0 == strcasecmp("false", query)) ) {
         continue;
       }
-      char sdport[10];
-      char edport[10];
+      char sdport[11] = {0};
+      char edport[11] = {0};
       char portrange[30];
       portrange[0]='\0';
-      sdport[0] = '\0';
-      edport[0] = '\0';
+
       rc = syscfg_get(namespace, "trigger_range", portrange, sizeof(portrange));
       if (0 != rc || '\0' == portrange[0]) {
          continue;
@@ -2038,7 +2036,7 @@ void* restoreAllDBs(void* arg)
 #endif
 #if defined(_ARRIS_XB6_PRODUCT_REQ_)
         #define PEER_INTERFACE_IP "192.168.254.253"
-        v_secure_system("/usr/bin/GetConfigFile /tmp/elxrretyt-lxy.swr stdout |  ssh -i /dev/stdin root@"PEER_INTERFACE_IP" "RM_L2_PATH"");
+        v_secure_system("/usr/bin/GetConfigFile /tmp/interchip-lxy.swr stdout |  ssh -i /dev/stdin root@"PEER_INTERFACE_IP" "RM_L2_PATH"");
 #endif
 
 /* BCOMB-2272: call "erase" and flag cleanup */
@@ -2096,7 +2094,6 @@ void* restoreAllDBs(void* arg)
                 "echo 'X_RDKCENTRAL-COM_LastRebootReason=factory-reset' > /nvram/secure/data/syscfg.db; "
                 "echo 'X_RDKCENTRAL-COM_LastRebootCounter=1' >> /nvram/secure/data/syscfg.db; "
                 "echo 'factory_reset=y' >> /nvram/secure/data/syscfg.db; "
-                "touch /nvram/apparmor_factory_reset; "
                 "sync");
 
 	CcspTraceInfo(("FactoryReset: /data & /nvram cleanup completed successfully \n"));
@@ -2110,7 +2107,6 @@ void* restoreAllDBs(void* arg)
         v_secure_system("echo \"X_RDKCENTRAL-COM_LastRebootReason=factory-reset\" > /nvram/secure/data/syscfg.db");
         v_secure_system("echo \"X_RDKCENTRAL-COM_LastRebootCounter=1\" >> /nvram/secure/data/syscfg.db");
         v_secure_system("echo \"factory_reset=y\" >> /nvram/secure/data/syscfg.db");
-        v_secure_system("touch /nvram/apparmor_factory_reset");
         v_secure_system("sync");
 #endif /* _XER2_PRODUCT_REQ_ */
 
@@ -2152,9 +2148,6 @@ void* restoreAllDBs(void* arg)
 	v_secure_system("rm -rf /nvram/dl");
 #else
 	v_secure_system("restoreAllDBs"); //Perform factory reset on other components
-#endif
-#if defined (INTEL_PUMA7) || (defined (_XB6_PRODUCT_REQ_) && defined (_COSA_BCM_ARM_)) || defined (_CBR_PRODUCT_REQ_) || defined (_HUB4_PRODUCT_REQ_) || defined (_SR213_PRODUCT_REQ_) || defined (_CBR2_PRODUCT_REQ_) || defined(_COSA_QCA_ARM_)
-	v_secure_system("touch /nvram/apparmor_factory_reset");
 #endif
 
 	sync();
@@ -2500,6 +2493,7 @@ CosaDmlDcSetFactoryReset
         int rc = -1;
         UtopiaContext ctx;
         firewall_t fw;
+        memset(&fw, 0, sizeof(fw));
    		CcspTraceWarning(("FactoryReset:%s Resetting Firewall to factory defaults ...\n",__FUNCTION__));
         fwSync = 1; //inform middle layer to get data from backend not cache
         if (!Utopia_Init(&ctx))

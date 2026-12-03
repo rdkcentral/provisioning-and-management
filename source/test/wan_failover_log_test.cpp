@@ -17,7 +17,7 @@
 * limitations under the License.
 *******************************************************************************/
 
-/* Regression coverage for log preservation on WAN link down.
+/* Regression coverage for WAN-down log preservation and WAN-up upload.
  *
  * Log preservation is driven by the generic "wan-status" sysevent (set for
  * every WAN mode), handled by EvtDispterWanStatusCallback().
@@ -37,7 +37,6 @@ extern "C"
 {
 #include "cosa_common_util.h"
 extern volatile bool gWanStatus;
-extern volatile bool gPreservedLogsPending;
 extern const char *gPreserveLogDir;
 }
 
@@ -50,23 +49,31 @@ constexpr const char* kUploadCmd = "/rdklogger/uploadRDKBLogs.sh";
 class WanFailoverLogTest : public PandMSSPTestFixture
 {
 protected:
-	std::string m_preserveDir;
+    std::string m_preserveDir;
 
-    /* Point the preserve folder at a temp dir holding one tarball. */
-    std::string MakePreserveDirWithTarball()
+    void MakePreserveDir()
     {
         char tmpl[] = "/tmp/preserveLogsXXXXXX";
-        m_preserveDir = mkdtemp(tmpl);
+        char* dir = mkdtemp(tmpl);
+        ASSERT_NE(nullptr, dir);
+        m_preserveDir = dir;
         m_preserveDir += "/";
-        std::ofstream(m_preserveDir + "AABBCCDDEEFF_Logs_test.tgz").put('x');
         gPreserveLogDir = m_preserveDir.c_str();
-        return m_preserveDir;
     }
+
+    void CreateTarball()
+    {
+        std::ofstream archive(m_preserveDir + "AABBCCDDEEFF_Logs_test.tgz");
+        archive.put('x');
+        ASSERT_TRUE(archive.good());
+    }
+
     void SetUp() override
     {
         PandMSSPTestFixture::SetUp();
         g_systemCallMock = new systemCallMock();
-	gPreservedLogsPending = false;
+        gWanStatus = false;
+        ASSERT_NO_FATAL_FAILURE(MakePreserveDir());
     }
 
     void TearDown() override
@@ -74,7 +81,6 @@ protected:
         delete g_systemCallMock;
         g_systemCallMock = nullptr;
         gWanStatus = false;
-	gPreservedLogsPending = false;
         if (!m_preserveDir.empty())
         {
             std::remove((m_preserveDir + "AABBCCDDEEFF_Logs_test.tgz").c_str());
@@ -142,38 +148,32 @@ TEST_F(WanFailoverLogTest, WanStatusFlap_PreservesLogsOnEachDown)
     EvtDispterWanStatusCallback("stopped");
 }
 
-/* WAN recovery after a preserve must upload the preserved tarballs from the preserve folder once. */
-TEST_F(WanFailoverLogTest, WanStatusStarted_AfterStopped_UploadsPreservedLogsOnce)
+/* WAN up with a preserved tarball present must upload from the preserve folder,
+ * unless another upload is already running. */
+TEST_F(WanFailoverLogTest, WanStatusStarted_WithPreservedLogs_Uploads)
 {
-    std::string dir = MakePreserveDirWithTarball();
-    gWanStatus = true;
-    EXPECT_CALL(*g_systemCallMock, system(HasSubstr(kBackupCmd))).Times(1);
-    EXPECT_CALL(*g_systemCallMock, system(AllOf(HasSubstr(kUploadCmd), HasSubstr("preserveLogs/")))).Times(1);
+    ASSERT_NO_FATAL_FAILURE(CreateTarball());
+    EXPECT_CALL(*g_systemCallMock, system(AllOf(HasSubstr("pidof uploadRDKBLogs.sh"),
+                                                HasSubstr(kUploadCmd),
+                                                HasSubstr("preserveLogs/")))).Times(1);
 
-    EvtDispterWanStatusCallback("stopped");
-    EvtDispterWanStatusCallback("stopping");
-    EvtDispterWanStatusCallback("started");
-
-    EvtDispterWanStatusCallback("started");
-    EXPECT_FALSE(gPreservedLogsPending);
-}
-
-/* Recovery with nothing preserved must not start an upload. */
-TEST_F(WanFailoverLogTest, WanStatusStarted_AfterStopped_NoPreservedLogs_DoesNotUpload)
-{
-    gWanStatus = true;
-    EXPECT_CALL(*g_systemCallMock, system(HasSubstr(kBackupCmd))).Times(1);
-    EXPECT_CALL(*g_systemCallMock, system(HasSubstr(kUploadCmd))).Times(0);
-
-    EvtDispterWanStatusCallback("stopped");
     EvtDispterWanStatusCallback("started");
 }
 
-/* wan-status started without a prior WAN down (e.g. boot) must not upload even if tarballs exist. */
-TEST_F(WanFailoverLogTest, WanStatusStarted_WithoutPriorStop_DoesNotUpload)
+/* WAN up with an empty preserve folder must not start an upload. */
+TEST_F(WanFailoverLogTest, WanStatusStarted_NoPreservedLogs_DoesNotUpload)
 {
-    std::string dir = MakePreserveDirWithTarball();
     EXPECT_CALL(*g_systemCallMock, system(_)).Times(0);
 
+    EvtDispterWanStatusCallback("started");
+}
+
+/* A tarball created after an earlier WAN up is picked up by the next WAN up. */
+TEST_F(WanFailoverLogTest, WanStatusStarted_ArchiveCreatedLate_UploadsOnNextStarted)
+{
+    EXPECT_CALL(*g_systemCallMock, system(HasSubstr(kUploadCmd))).Times(1);
+
+    EvtDispterWanStatusCallback("started");
+    ASSERT_NO_FATAL_FAILURE(CreateTarball());
     EvtDispterWanStatusCallback("started");
 }
