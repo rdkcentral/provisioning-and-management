@@ -2493,7 +2493,7 @@ CosaDmlDcSetFactoryReset
         int rc = -1;
         UtopiaContext ctx;
         firewall_t fw;
-        memset(&fw, 0, sizeof(fw));
+        //memset(&fw, 0, sizeof(fw));
    		CcspTraceWarning(("FactoryReset:%s Resetting Firewall to factory defaults ...\n",__FUNCTION__));
         fwSync = 1; //inform middle layer to get data from backend not cache
         if (!Utopia_Init(&ctx))

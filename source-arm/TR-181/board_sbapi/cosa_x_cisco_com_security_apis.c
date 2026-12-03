@@ -2769,7 +2769,7 @@ CosaDmlFirewallSetConfig2
     int rc = -1;
     UtopiaContext ctx;
     firewall_t fw;
-    memset(&fw, 0, sizeof(fw));
+    //memset(&fw, 0, sizeof(fw));
 
     if ( !pCfg )
         return ANSC_STATUS_FAILURE;
