@@ -1368,7 +1368,7 @@ static void readDHCPv4ServerPoolFromPSM()
             if(rc < EOK)
             {
                 ERR_CHK(rc);
-                AnscFreeMemory(pPoolLinkObj);
+                //AnscFreeMemory(pPoolLinkObj);
                 continue;
             }
 
@@ -1388,7 +1388,7 @@ static void readDHCPv4ServerPoolFromPSM()
             if(rc < EOK)
             {
                 ERR_CHK(rc);
-                AnscFreeMemory(pPoolLinkObj);
+                //AnscFreeMemory(pPoolLinkObj);
                 continue;
             }
             retPsmGet1 = PsmGetNextLevelInstances(bus_handle, g_Subsystem, param_name, &optionCnt, &optionList);
@@ -1425,7 +1425,7 @@ static void readDHCPv4ServerPoolFromPSM()
             }
             // push pool to the end of list
             AnscSListPushEntryAtBack(&g_dhcpv4_server_pool_list, &pPoolLinkObj->Linkage);   
-            pPoolLinkObj = NULL;
+            //pPoolLinkObj = NULL;
 
         }// poolCnt
 
