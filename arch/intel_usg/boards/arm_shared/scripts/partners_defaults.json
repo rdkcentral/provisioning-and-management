@@ -2,7 +2,7 @@
    "properties" : {
 
       "comments" : "MANDATORY: !!! Please increment below version value for any new parameter added in this partners_defaults.json !!!",
-      "version" : "8.36"
+      "version" : "8.37"
    },
 
    "comcast" : {
@@ -108,6 +108,9 @@
         },
         "WNXL11BWL" : {
             "Device.Time.NTPServer1" : "global-time.xfinity.com"
+        },
+        "SCER11BEL" : {
+            "dmsb.wanmanager.if.1.VirtualInterface.2.IP.Mode" : "1"
         }
       },
       "no_apply_system_default" : {
@@ -746,6 +749,9 @@
       "Device.X_RDKCENTRAL-COM_EthernetWAN_MTA.IPv4SecondaryDhcpServerOptions" : "FFFFFFFF",
       "Device.X_RDKCENTRAL-COM_EthernetWAN_MTA.IPv6PrimaryDhcpServerOptions" : "FFFFFFFF",
       "Device.X_RDKCENTRAL-COM_EthernetWAN_MTA.IPv6SecondaryDhcpServerOptions" : "FFFFFFFF",
+      "Device.X_RDKCENTRAL-COM_Epon_MTA.VoiceSupport.Enabled" : "true",
+      "Device.X_RDKCENTRAL-COM_Epon_MTA.VoiceSupport.InterfaceName" : "mta0",
+      "Device.X_RDKCENTRAL-COM_Epon_MTA.VoiceSupport.Mode" : "IPv6_Only",
       "Device.Time.NTPServer1" : "pool.ntp.net.rogers.com",
       "Device.Time.NTPServer2" : "",
       "Device.Time.NTPServer3" : "",
@@ -781,6 +787,9 @@
       "override" : {
          "WNXL11BWL" : {
             "Device.Time.NTPServer1" : "global-time.xfinity.com"
+        },
+        "SCER11BEL" : {
+            "dmsb.wanmanager.if.1.VirtualInterface.2.IP.Mode" : "2"
         }
       },
       "no_apply_system_default" : {
