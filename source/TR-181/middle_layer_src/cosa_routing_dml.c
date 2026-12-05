@@ -74,6 +74,9 @@
 #include "ansc_string_util.h"
 #include "safec_lib_common.h"
 #include "cosa_apis_busutil.h"
+#if defined(FEATURE_RDKB_MULTIWAN)
+#include "cosa_drg_common.h"
+#endif
 
 #define REFRESH_INTERVAL 120
 #define TIME_NO_NEGATIVE(x) ((long)(x) < 0 ? 0 : (x))
@@ -3869,6 +3872,21 @@ IPv6Forwarding_GetParamStringValue
     if (strcmp(ParamName, "Interface") == 0)
     {
         char                            * pString      = NULL;
+#if defined(FEATURE_RDKB_MULTIWAN)
+	char *token = NULL;
+	char interface[BUFLEN_64] = {0};
+	AnscCopyString(interface, pRouterForward->Interface);
+	token = strtok(interface, "\'");
+
+	if(token != NULL)
+		AnscCopyString(interface, token);
+
+	char wanInterface[BUFLEN_32] = {'\0'};
+	PandM_GetWanInterface(wanInterface);
+	/* collect value */
+	if((strcmp(interface, "brlan0") != 0) && (strcmp(interface, wanInterface) != 0))
+		strcpy(interface, wanInterface);
+#endif
 
         /* collect value */
         pString = (char*)CosaUtilGetFullPathNameByKeyword

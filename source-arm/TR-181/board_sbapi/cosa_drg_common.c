@@ -100,4 +100,33 @@ int getOSStats(char* iface, POSStats stats)
     stats->txMulticast  = ifstat.MulticastPacketsSent;
     return 0;
 }
+
+#if defined(FEATURE_RDKB_MULTIWAN)
+/**
+ * @brief Get the WAN interface name used by P&M.
+ *
+ * Reads sysevent "current_wan_ifname", falling back to syscfg "wan_ifname".
+ *
+ * Thread-safety: no shared state; the caller owns the buffer.
+ *
+ * @param[out] wanInterface Caller buffer of at least BUFLEN_32 bytes.
+ *                          Always NUL terminated (empty string if unresolved).
+ */
+void PandM_GetWanInterface(char *wanInterface)
+{
+    if (wanInterface == NULL)
+    {
+        return;
+    }
+    wanInterface[0] = '\0';
+
+    commonSyseventGet(SYSEVENT_CURRENT_WAN_IFNAME, wanInterface, BUFLEN_32);
+    if (wanInterface[0] == '\0')
+    {
+        syscfg_get(NULL, "wan_ifname", wanInterface, BUFLEN_32);
+    }
+    wanInterface[BUFLEN_32 - 1] = '\0';
+}
+#endif /* FEATURE_RDKB_MULTIWAN */
+
 #endif
