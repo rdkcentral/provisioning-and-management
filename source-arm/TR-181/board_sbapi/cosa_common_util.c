@@ -907,8 +907,10 @@ EvtDispterWanIpv6AddrsCallback(char *ip_addrs)
 #define PRESERVE_LOG_DIR "/nvram2/preserveLogs/"
 #define PRESERVE_LOG_SCRIPT_DIR "/nvram2/logs//../preserveLogs/"
 
-/* Set when logs were preserved on WAN down and are yet to be uploaded. */
 const char *gPreserveLogDir = PRESERVE_LOG_DIR;
+
+/* Set only by a WAN-down backup, so boot-time uploads stay unchanged. */
+bool gPreservedLogsPending = false;
 
 static bool HasPreservedLogs(void)
 {
@@ -931,29 +933,18 @@ static bool HasPreservedLogs(void)
     return found;
 }
 
-/* Upload any preserved logs when WAN is up; skipped if the preserve folder has none
- * or an upload is already running (e.g. the post-boot upload from rdkbLogMonitor.sh). */
-static void UploadPreservedLogsOnWanUp(void)
-{
-    if (HasPreservedLogs())
-    {
-        CcspTraceInfo(("%s: WAN is up; uploading preserved logs\n", __FUNCTION__));
-	system("pidof uploadRDKBLogs.sh >/dev/null 2>&1 || pidof -x uploadRDKBLogs.sh >/dev/null 2>&1 || "
-               "/rdklogger/uploadRDKBLogs.sh '' HTTP '' true '' " PRESERVE_LOG_SCRIPT_DIR " true &");
-    }
-}
-
-/*
- * Handle a wan-status sysevent update. wan-status is set for every WAN mode
- * (DOCSIS, EthWAN, DSL, ...), so logs are preserved on any started -> stopped transition.
- */
 int
 EvtDispterWanStatusCallback(const char *value)
 {
     if (!strncmp(value, "started", 7))
     {
         gWanStatus = true;
-	UploadPreservedLogsOnWanUp();
+	if (gPreservedLogsPending && HasPreservedLogs())
+        {
+            gPreservedLogsPending = false;
+            CcspTraceInfo(("%s: WAN is up; uploading preserved logs\n", __FUNCTION__));
+            system("/rdklogger/uploadRDKBLogs.sh '' HTTP '' true '' " PRESERVE_LOG_SCRIPT_DIR " false &");
+        }
         return EVENT_WAN_STARTED;
     }
     if (!strncmp(value, "stopped", 7))
@@ -962,6 +953,7 @@ EvtDispterWanStatusCallback(const char *value)
         {
             CcspTraceInfo(("%s: wan-status changed to stopped; preserving logs\n", __FUNCTION__));
             system("/rdklogger/backupLogs.sh false '' wan-stopped '' &");
+	    gPreservedLogsPending = true;
         }
         gWanStatus = false;
         return EVENT_WAN_STOPPED;
