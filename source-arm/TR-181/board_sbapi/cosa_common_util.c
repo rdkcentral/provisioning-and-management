@@ -68,6 +68,7 @@
 #include <arpa/inet.h>
 #include <utapi.h>
 #include <mqueue.h>
+#include <dirent.h>
 #include "cosa_common_util.h"
 #include "cosa_apis_util.h"
 #if defined (WIFI_MANAGE_SUPPORTED)
@@ -897,6 +898,77 @@ EvtDispterWanIpv6AddrsCallback(char *ip_addrs)
      }
 }
 #endif /*RBUS_WAN_IP*/
+
+/*
+ * Preserved tarballs are uploaded when WAN comes back. The path passed to the
+ * upload script must match PRESERVE_LOG_PATH in sysint-broadband logfiles.sh
+ * exactly, since uploadRDKBLogs.sh compares it as a string.
+ */
+#define PRESERVE_LOG_DIR "/nvram2/preserveLogs/"
+#define PRESERVE_LOG_SCRIPT_DIR "/nvram2/logs//../preserveLogs/"
+
+/* Set when logs were preserved on WAN down and are yet to be uploaded. */
+const char *gPreserveLogDir = PRESERVE_LOG_DIR;
+
+static bool HasPreservedLogs(void)
+{
+    DIR *dir = opendir(gPreserveLogDir);
+    struct dirent *ent;
+    bool found = false;
+
+    if (!dir)
+        return false;
+    while ((ent = readdir(dir)) != NULL)
+    {
+        size_t len = strlen(ent->d_name);
+        if (len > 4 && !strcmp(ent->d_name + len - 4, ".tgz"))
+        {
+            found = true;
+            break;
+        }
+    }
+    closedir(dir);
+    return found;
+}
+
+/* Upload any preserved logs when WAN is up; skipped if the preserve folder has none
+ * or an upload is already running (e.g. the post-boot upload from rdkbLogMonitor.sh). */
+static void UploadPreservedLogsOnWanUp(void)
+{
+    if (HasPreservedLogs())
+    {
+        CcspTraceInfo(("%s: WAN is up; uploading preserved logs\n", __FUNCTION__));
+	system("pidof uploadRDKBLogs.sh >/dev/null 2>&1 || pidof -x uploadRDKBLogs.sh >/dev/null 2>&1 || "
+               "/rdklogger/uploadRDKBLogs.sh '' HTTP '' true '' " PRESERVE_LOG_SCRIPT_DIR " true &");
+    }
+}
+
+/*
+ * Handle a wan-status sysevent update. wan-status is set for every WAN mode
+ * (DOCSIS, EthWAN, DSL, ...), so logs are preserved on any started -> stopped transition.
+ */
+int
+EvtDispterWanStatusCallback(const char *value)
+{
+    if (!strncmp(value, "started", 7))
+    {
+        gWanStatus = true;
+	UploadPreservedLogsOnWanUp();
+        return EVENT_WAN_STARTED;
+    }
+    if (!strncmp(value, "stopped", 7))
+    {
+        if (gWanStatus)
+        {
+            CcspTraceInfo(("%s: wan-status changed to stopped; preserving logs\n", __FUNCTION__));
+            system("/rdklogger/backupLogs.sh false '' wan-stopped '' &");
+        }
+        gWanStatus = false;
+        return EVENT_WAN_STOPPED;
+    }
+    return EVENT_TIMEOUT;
+}
+
 /*
  * Initialize sysevnt 
  *   return 0 if success and -1 if failture.
@@ -1088,16 +1160,7 @@ EvtDispterEventListen(void)
             }
             else if(!strcmp(name_str, "wan-status"))
             {
-                if (!strncmp(value_str, "started", 7))
-                {
-                    gWanStatus = true;
-                    ret = EVENT_WAN_STARTED;
-                }
-                else if (!strncmp(value_str, "stopped", 7)) 
-                {
-                    gWanStatus = false;
-                    ret = EVENT_WAN_STOPPED;
-                }
+                ret = EvtDispterWanStatusCallback(value_str);
             }
             else if(!strcmp(name_str, "ipv4_wan_ipaddr"))
             {
@@ -1198,7 +1261,7 @@ EvtDispterEventListen(void)
             }
         } else {
             CcspTraceWarning(("Received msg that is not a SE_MSG_NOTIFICATION (%d)\n", msg_type));
-	    if (  0 != system("pidof syseventd")) {
+            if (  0 != system("pidof syseventd")) {
 
            	CcspTraceWarning(("%s syseventd not running ,breaking the receive notification loop \n",__FUNCTION__));
 		ret = EVENT_HANDLE_EXIT;
@@ -1443,7 +1506,7 @@ EvtDispterHandleEventAsync(void)
 int executeCmd(char *cmd)
 {
 	int l_iSystem_Res;
-	l_iSystem_Res = system(cmd);
+    l_iSystem_Res = system(cmd);
     if (0 != l_iSystem_Res && ECHILD != errno)
     {
         CcspTraceError(("%s: %s command didnt execute successfully\n", __FUNCTION__,cmd));
