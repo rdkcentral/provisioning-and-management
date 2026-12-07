@@ -128,6 +128,7 @@
 #define COSA_DML_DHCPV6S_ADDR_SYSEVENT_NAME      (isFeatureSupportedInCurrentMode(FEATURE_IPV6_DELEGATION) ? \
                                                    "ipv6_"COSA_DML_DHCPV6_SERVER_IFNAME"-addr" : \
                                                    "tr_"COSA_DML_DHCPV6_SERVER_IFNAME"_dhcpv6_server_v6addr")
+#endif
 #else
 #define COSA_DML_DHCPV6S_ADDR_SYSEVENT_NAME      "tr_"COSA_DML_DHCPV6_SERVER_IFNAME"_dhcpv6_server_v6addr"
 #endif
