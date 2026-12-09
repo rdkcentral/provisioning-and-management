@@ -1645,25 +1645,46 @@ CosaDmlIpDnsGetRelayEnable
 static COSA_DML_DNS_STATUS GetDnsServerStatus(const char *ip)
 {
     COSA_DML_DNS_STATUS status = COSA_DML_DNS_STATUS_Disabled;
+    unsigned char requested[sizeof(struct in6_addr)];
+    unsigned char candidate[sizeof(struct in6_addr)];
+    int family = AF_INET;
+    size_t addressSize = sizeof(struct in_addr);
     FILE *fd = NULL;
-    char buff[256] = {0};
-    const char *resolvConf = DNS_RELAY_RESOLV_CONF;
-    const char *dnsKey = DNS_KEY_RESOLVCONF;
+    char buff[256];
+    char key[32];
+    char address[64];
 
-    if ((resolvConf) && (strlen(ip) > 1))
+    if (!ip)
     {
-        snprintf(buff, sizeof(buff) - 1, "cat %s | grep '%s' | grep -c -E '%s' ", resolvConf, dnsKey, ip);
-        fd = popen(buff, "r");
-        if (fd)
+        return status;
+    }
+    if (inet_pton(family, ip, requested) != 1)
+    {
+        family = AF_INET6;
+        addressSize = sizeof(struct in6_addr);
+        if (inet_pton(family, ip, requested) != 1)
         {
-            if ((NULL != fgets(buff, sizeof(buff), fd)) && (strncmp(buff,"0",1) != 0))
-            {
-                status = COSA_DML_DNS_STATUS_Enabled;
-            }
-            pclose(fd);
+            return status;
         }
     }
 
+    fd = fopen(DNS_RELAY_RESOLV_CONF, "r");
+    if (!fd)
+    {
+        return status;
+    }
+    while (fgets(buff, sizeof(buff), fd))
+    {
+        if (sscanf(buff, "%31s %63s", key, address) == 2 &&
+            strcmp(key, DNS_KEY_RESOLVCONF) == 0 &&
+            inet_pton(family, address, candidate) == 1 &&
+            memcmp(requested, candidate, addressSize) == 0)
+        {
+            status = COSA_DML_DNS_STATUS_Enabled;
+            break;
+        }
+    }
+    fclose(fd);
     return status;
 }
 
