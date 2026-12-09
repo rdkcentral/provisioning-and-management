@@ -64,6 +64,28 @@ graph LR
 - **Status Monitoring and Reporting**: Provides real-time device status, performance metrics, and diagnostic information to management systems and other middleware components
 - **Component Lifecycle Management**: Coordinates initialization, configuration updates, and shutdown procedures with other RDK-B middleware components through event notifications and state management
 
+## Unit tests
+
+In the RDK unit-test environment (with `gmock-broadband` dependencies installed),
+run `bash source/test/run_ut.sh` to build and execute all Google Test binaries.
+The dedicated `PortForwardingWebconfig_gtest.bin` tests the real
+`cosa_webconfig_api.c` APIs: rule validation and cache generation, persistence
+failures, request processing and rollback, blob versions, framework registration,
+base64 decoding, and MessagePack status handling. Platform calls are mocked;
+firewall commands are intercepted and never run on the test host.
+
+After configuration with `--enable-unitTestDockerSupport` and loading the
+dependency environment from `RdkbGMock/docker_scripts/export_var.sh`, run only
+this suite:
+
+```sh
+make -C source/test PortForwardingWebconfig_gtest.bin
+source/test/PortForwardingWebconfig_gtest.bin
+```
+
+Its JSON report is `/tmp/Gtest_Report/PortForwardingWebconfig_gtest_report.json`,
+separate from the existing suite's report.
+
 ## Design
 
 The CcspPandM component follows a modular, service-oriented architecture designed to serve as the central TR-181 data model provider and configuration management hub in the RDK-B middleware stack. The design emphasizes high availability, configuration persistence, and seamless integration with both northbound management protocols (TR-069, USP, WebPA) and southbound system interfaces (HAL, kernel, device drivers). The component operates as a system service with early initialization requirements to ensure other middleware components can access essential device parameters during boot.

@@ -26,7 +26,7 @@ AM_CXXFLAGS = -std=c++11
 
 ACLOCAL_AMFLAGS = -I m4
 
-bin_PROGRAMS = CcspPandMSsp_gtest.bin
+bin_PROGRAMS = CcspPandMSsp_gtest.bin PortForwardingWebconfig_gtest.bin
 
 CcspPandMSsp_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/gtest \
                                   -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/ccsp \
@@ -104,3 +104,24 @@ CcspPandMSsp_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
 AM_CFLAGS += -fprofile-arcs -ftest-coverage
 AM_CXXFLAGS += -fprofile-arcs -ftest-coverage
 CcspPandMSsp_gtest_bin_LDFLAGS += --coverage
+
+# Keep the real webconfig helpers separate from the existing helper mocks.
+PortForwardingWebconfig_gtest_bin_CPPFLAGS = $(CcspPandMSsp_gtest_bin_CPPFLAGS) \
+                                            -DNO_WIFI_FEATURE_SUPPORT \
+                                            -DGTEST_DEFAULT_RESULT_FILENAME=\"PortForwardingWebconfig_gtest_report.json\"
+PortForwardingWebconfig_gtest_bin_SOURCES = pandmssp_mock.cpp \
+                                           portForwardingWebconfigGtest.cpp \
+                                           $(top_srcdir)/source/TR-181/middle_layer_src/cosa_webconfig_api.c \
+                                           $(top_srcdir)/source/TR-181/middle_layer_src/portmappingdoc.c \
+                                           mocks/rbushandler_mock.cpp \
+                                           mocks/speedboostSchedulerApisMock.cpp \
+                                           mocks/speedboostRbusHandlersMock.cpp \
+                                           mocks/helpersMock.cpp \
+                                           mocks/cosaDeviceInfoApisMock.cpp \
+                                           mocks/cosaDeviceInfoApisCustomMock.cpp \
+                                           mocks/parodusInterfaceMock.cpp \
+                                           gtest_main.cpp
+PortForwardingWebconfig_gtest_bin_LDFLAGS = $(CcspPandMSsp_gtest_bin_LDFLAGS) \
+                                          -Wl,--wrap=system \
+                                          -Wl,--wrap=initMultiCompMaster
+PortForwardingWebconfig_gtest_bin_LDADD = $(CcspPandMSsp_gtest_bin_LDADD)

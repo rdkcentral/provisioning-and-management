@@ -1,0 +1,488 @@
+/*
+ * Copyright 2026 RDK Management
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "pandmssp_mock.h"
+#include <memory>
+#include <limits>
+
+extern "C" {
+#include "cosa_webconfig_api.h"
+int CheckIfIpIsValid(char *ipAddress);
+int CheckIfPortsAreValid(char *port, char *port_end_range);
+}
+
+using namespace testing;
+
+extern SyscfgMock *g_syscfgMock;
+extern SafecLibMock *g_safecLibMock;
+extern base64Mock *g_base64Mock;
+extern msgpackMock *g_msgpackMock;
+extern webconfigFwMock *g_webconfigFwMock;
+extern parodusInterfaceMock *g_parodusInterfaceMock;
+
+class PortForwardingPlatformMock {
+public:
+    MOCK_METHOD1(runCommand, int(const char *));
+    MOCK_METHOD2(overlapsManagementPort, int(int, int));
+    MOCK_METHOD0(initMaster, void());
+};
+
+static PortForwardingPlatformMock *g_portForwardingPlatformMock = nullptr;
+
+// Never execute firewall or hotspot commands on the host running the tests.
+extern "C" int __wrap_system(const char *command)
+{
+    return g_portForwardingPlatformMock->runCommand(command);
+}
+
+extern "C" int IsPortOverlapWithManagementAccess(int start, int end)
+{
+    return g_portForwardingPlatformMock->overlapsManagementPort(start, end);
+}
+
+extern "C" void __wrap_initMultiCompMaster(void)
+{
+    g_portForwardingPlatformMock->initMaster();
+}
+
+namespace {
+
+int copyString(char *destination, size_t size, const char *source)
+{
+    const int written = snprintf(destination, size, "%s", source);
+    return written < 0 || static_cast<size_t>(written) >= size ? ESNOSPC : EOK;
+}
+
+using ErrorPtr = std::unique_ptr<Err, decltype(&free)>;
+
+class PortForwardingWebconfigTest : public PandMSSPTestFixture {
+protected:
+    StrictMock<PortForwardingPlatformMock> platform;
+    char ip[40] = "192.168.1.10";
+    char enable[2] = "1";
+    char start[8] = "8080";
+    char end[8] = "8080";
+    char protocol[16] = "TCP";
+    char description[32] = "test-rule";
+    portdoc_t entry{};
+    portmappingdoc_t document{};
+
+    void SetUp() override
+    {
+        g_portForwardingPlatformMock = &platform;
+        entry = {ip, enable, end, protocol, description, start};
+        document.entries = &entry;
+        document.entries_count = 1;
+
+        EXPECT_CALL(*g_safecLibMock, strcpy_s(_, _, _)).Times(AnyNumber())
+            .WillRepeatedly(Invoke(copyString));
+        EXPECT_CALL(*g_safecLibMock, _strcpy_s_chk(_, _, _, _)).Times(AnyNumber())
+            .WillRepeatedly(Invoke([](char *dst, size_t size, const char *src, size_t) {
+                return copyString(dst, size, src);
+            }));
+        EXPECT_CALL(*g_safecLibMock, sprintf_s(_, _, _)).Times(AnyNumber())
+            .WillRepeatedly(Invoke([](char *dst, size_t size, const char *formatted) {
+                return copyString(dst, size, formatted) == EOK ? static_cast<int>(strlen(dst)) : -1;
+            }));
+        EXPECT_CALL(*g_safecLibMock, _sprintf_s_chk(_, _, _, _)).Times(AnyNumber())
+            .WillRepeatedly(Invoke([](char *dst, size_t size, size_t, const char *formatted) {
+                return copyString(dst, size, formatted) == EOK ? static_cast<int>(strlen(dst)) : -1;
+            }));
+
+        clear_pf_cache(pf_cache);
+        clear_pf_cache(pf_cache_bkup);
+        const char zero[] = "0";
+        EXPECT_CALL(*g_syscfgMock, syscfg_get(_, _, _, _)).Times(3)
+            .WillRepeatedly(DoAll(SetArrayArgument<2>(zero, zero + sizeof(zero)), Return(0)));
+        init_pf_cache(pf_cache);
+        ASSERT_TRUE(Mock::VerifyAndClearExpectations(g_syscfgMock));
+    }
+
+    void TearDown() override
+    {
+        g_portForwardingPlatformMock = nullptr;
+        clear_pf_cache(pf_cache);
+        clear_pf_cache(pf_cache_bkup);
+    }
+
+    void allowValidRule()
+    {
+        EXPECT_CALL(platform, overlapsManagementPort(atoi(start), atoi(end)))
+            .WillOnce(Return(0));
+    }
+
+    void expectOldCacheCleared()
+    {
+        EXPECT_CALL(*g_syscfgMock, syscfg_unset(IsNull(), _)).Times(2)
+            .WillRepeatedly(Return(0));
+        EXPECT_CALL(platform, runCommand(StrEq("sysevent set firewall-restart")))
+            .WillOnce(Return(0));
+    }
+
+    void expectCacheValue(const char *key, const char *value)
+    {
+        for (const auto &item : pf_cache) {
+            if (strcmp(item.cmd, key) == 0) {
+                EXPECT_STREQ(value, item.val) << key;
+                return;
+            }
+        }
+        ADD_FAILURE() << "Missing cache key: " << key;
+    }
+};
+
+TEST_F(PortForwardingWebconfigTest, SinglePortRuleCreatesExpectedCache)
+{
+    allowValidRule();
+    ASSERT_EQ(0, set_portmap_conf(&document));
+    expectCacheValue("SinglePortForward_1", "spf_1");
+    expectCacheValue("spf_1::external_port", "8080");
+    expectCacheValue("spf_1::to_ip", ip);
+    expectCacheValue("spf_1::name", description);
+    expectCacheValue("spf_1::enabled", "1");
+    expectCacheValue("spf_1::protocol", "tcp");
+    expectCacheValue("spf_1::internal_port", "0");
+    expectCacheValue("SinglePortForwardCount", "1");
+    expectCacheValue("PortRangeForwardCount", "0");
+}
+
+TEST_F(PortForwardingWebconfigTest, RangeRuleCreatesExpectedCache)
+{
+    strcpy(end, "8090");
+    strcpy(protocol, "UDP/TCP");
+    allowValidRule();
+    ASSERT_EQ(0, set_portmap_conf(&document));
+    expectCacheValue("PortRangeForward_1", "pfr_1");
+    expectCacheValue("pfr_1::external_port_range", "8080 8090");
+    expectCacheValue("pfr_1::public_ip", "0.0.0.0");
+    expectCacheValue("pfr_1::internal_port_range_size", "0");
+    expectCacheValue("pfr_1::protocol", "both");
+    expectCacheValue("SinglePortForwardCount", "0");
+    expectCacheValue("PortRangeForwardCount", "1");
+}
+
+TEST_F(PortForwardingWebconfigTest, EmptyDocumentClearsRuleCounts)
+{
+    document.entries_count = 0;
+    ASSERT_EQ(0, set_portmap_conf(&document));
+    expectCacheValue("SinglePortForwardCount", "0");
+    expectCacheValue("PortRangeForwardCount", "0");
+}
+
+struct InvalidRule {
+    const char *ip;
+    const char *start;
+    const char *end;
+    const char *protocol;
+    int error;
+    const char *message;
+};
+
+class InvalidPortForwardingTest : public PortForwardingWebconfigTest,
+                                  public WithParamInterface<InvalidRule> {};
+
+TEST_P(InvalidPortForwardingTest, RequestReportsValidationFailureWithoutApplying)
+{
+    const auto &rule = GetParam();
+    strcpy(ip, rule.ip);
+    strcpy(start, rule.start);
+    strcpy(end, rule.end);
+    strcpy(protocol, rule.protocol);
+    if (rule.error == INVALID_PROTOCOL)
+        allowValidRule();
+
+    expectOldCacheCleared();
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(_, _, _)).Times(0);
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(rule.error, result->ErrorCode);
+    EXPECT_STREQ(rule.message, result->ErrorMsg);
+}
+
+INSTANTIATE_TEST_SUITE_P(InvalidRules, InvalidPortForwardingTest, Values(
+    InvalidRule{"999.1.1.1", "8080", "8080", "TCP", INVALID_IP, "Invalid IP"},
+    InvalidRule{"192.168.1.10", "", "8080", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "8080", "", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "0", "8080", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "8080", "65536", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "8090", "8080", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "80x", "8080", "TCP", INVALID_PORT, "Invalid Port"},
+    InvalidRule{"192.168.1.10", "8080", "8080", "ICMP", INVALID_PROTOCOL, "Invalid Protocol"}
+));
+
+TEST_F(PortForwardingWebconfigTest, ManagementPortOverlapIsRejected)
+{
+    EXPECT_CALL(platform, overlapsManagementPort(8080, 8080)).WillOnce(Return(1));
+    EXPECT_EQ(INVALID_PORT, set_portmap_conf(&document));
+}
+
+TEST_F(PortForwardingWebconfigTest, PortValidationAcceptsBoundaryValues)
+{
+    char minimum[] = "1";
+    char maximum[] = "65535";
+    EXPECT_EQ(0, CheckIfPortsAreValid(minimum, minimum));
+    EXPECT_EQ(0, CheckIfPortsAreValid(maximum, maximum));
+    EXPECT_EQ(0, CheckIfPortsAreValid(minimum, maximum));
+}
+
+TEST_F(PortForwardingWebconfigTest, IpValidationAcceptsIpv4AndIpv6)
+{
+    char ipv6[] = "2001:db8::1";
+    EXPECT_EQ(VALID_IP, CheckIfIpIsValid(ip));
+    EXPECT_EQ(VALID_IP, CheckIfIpIsValid(ipv6));
+}
+
+TEST_F(PortForwardingWebconfigTest, RequestAppliesRuleAndEnablesForwarding)
+{
+    InSequence sequence;
+    EXPECT_CALL(*g_syscfgMock, syscfg_unset(IsNull(), _)).Times(2).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(0));
+    EXPECT_CALL(platform, runCommand(StrEq("sysevent set firewall-restart"))).WillOnce(Return(0));
+    allowValidRule();
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(StrEq("CosaNAT"), StrEq("port_forward_enabled"), StrEq("1")))
+        .WillOnce(Return(0));
+    const t_cache expected[] = {
+        {"SinglePortForward_1", "spf_1"},
+        {"spf_1::external_port", "8080"},
+        {"spf_1::to_ip", "192.168.1.10"},
+        {"spf_1::name", "test-rule"},
+        {"spf_1::enabled", "1"},
+        {"spf_1::protocol", "tcp"},
+        {"spf_1::internal_port", "0"},
+        {"spf_1::to_ipv6", "x"},
+        {"spf_1::prev_rule_enabled_state", "1"},
+        {"SinglePortForwardCount", "1"},
+        {"PortRangeForwardCount", "0"}
+    };
+    for (const auto &item : expected)
+        EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq(item.cmd), StrEq(item.val)))
+            .WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(0));
+    EXPECT_CALL(platform, runCommand(StrEq("sysevent set firewall-restart"))).WillOnce(Return(0));
+
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(BLOB_EXEC_SUCCESS, result->ErrorCode);
+    expectCacheValue("spf_1::external_port", "8080");
+}
+
+TEST_F(PortForwardingWebconfigTest, EmptyRequestDisablesPreviouslyEnabledForwarding)
+{
+    const char one[] = "1";
+    const char zero[] = "0";
+    EXPECT_CALL(*g_syscfgMock, syscfg_get(StrEq("CosaNAT"), StrEq("port_forward_enabled"), _, _))
+        .WillOnce(DoAll(SetArrayArgument<2>(one, one + sizeof(one)), Return(0)));
+    EXPECT_CALL(*g_syscfgMock, syscfg_get(IsNull(), _, _, _)).Times(2)
+        .WillRepeatedly(DoAll(SetArrayArgument<2>(zero, zero + sizeof(zero)), Return(0)));
+    init_pf_cache(pf_cache);
+    document.entries_count = 0;
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_unset(IsNull(), _)).Times(2).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).Times(2).WillRepeatedly(Return(0));
+    EXPECT_CALL(platform, runCommand(StrEq("sysevent set firewall-restart")))
+        .Times(2).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(StrEq("CosaNAT"), StrEq("port_forward_enabled"), StrEq("0")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("SinglePortForwardCount"), StrEq("0")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("PortRangeForwardCount"), StrEq("0")))
+        .WillOnce(Return(0));
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(BLOB_EXEC_SUCCESS, result->ErrorCode);
+}
+
+TEST_F(PortForwardingWebconfigTest, RequestReportsOldCacheUnsetFailure)
+{
+    EXPECT_CALL(*g_syscfgMock, syscfg_unset(IsNull(), _)).WillOnce(Return(-1));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).Times(0);
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(_, _, _)).Times(0);
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(SYSCFG_FAILURE, result->ErrorCode);
+    EXPECT_STREQ("sysconfig failure while clearing old entries", result->ErrorMsg);
+}
+
+TEST_F(PortForwardingWebconfigTest, RequestReportsOldCacheCommitFailure)
+{
+    EXPECT_CALL(*g_syscfgMock, syscfg_unset(IsNull(), _)).Times(2).WillRepeatedly(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(-1));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(_, _, _)).Times(0);
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(SYSCFG_FAILURE, result->ErrorCode);
+    EXPECT_STREQ("sysconfig failure while clearing old entries", result->ErrorMsg);
+}
+
+TEST_F(PortForwardingWebconfigTest, RequestReportsEnableWriteFailure)
+{
+    expectOldCacheCleared();
+    allowValidRule();
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(StrEq("CosaNAT"), StrEq("port_forward_enabled"), StrEq("1")))
+        .WillOnce(Return(-1));
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(SYSCFG_FAILURE, result->ErrorCode);
+    EXPECT_STREQ("sysconfig failure while applying", result->ErrorMsg);
+}
+
+TEST_F(PortForwardingWebconfigTest, ApplyCacheStopsOnEntryWriteFailure)
+{
+    t_cache cache[1] = {{"SinglePortForwardCount", "1"}};
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("SinglePortForwardCount"), StrEq("1")))
+        .WillOnce(Return(-1));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).Times(0);
+    EXPECT_EQ(SYSCFG_FAILURE, apply_pf_cache_ToDB(cache, 1, 0));
+}
+
+TEST_F(PortForwardingWebconfigTest, ApplyCacheReportsCommitFailure)
+{
+    t_cache cache[1] = {{"SinglePortForwardCount", "0"}};
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("SinglePortForwardCount"), StrEq("0")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).WillOnce(Return(-1));
+    EXPECT_EQ(SYSCFG_FAILURE, apply_pf_cache_ToDB(cache, 1, 0));
+}
+
+TEST_F(PortForwardingWebconfigTest, RollbackRestoresBackupAfterValidationFailure)
+{
+    strcpy(pf_cache[0].cmd, "SinglePortForwardCount");
+    strcpy(pf_cache[0].val, "0");
+    strcpy(pf_cache[1].cmd, "PortRangeForwardCount");
+    strcpy(pf_cache[1].val, "0");
+    strcpy(ip, "invalid");
+    expectOldCacheCleared();
+    EXPECT_CALL(*g_syscfgMock, syscfg_commit()).Times(2).WillRepeatedly(Return(0));
+    ErrorPtr result(Process_PF_WebConfigRequest(&document), &free);
+    ASSERT_NE(nullptr, result);
+    ASSERT_EQ(INVALID_IP, result->ErrorCode);
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("SinglePortForwardCount"), StrEq("0")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*g_syscfgMock, syscfg_set(IsNull(), StrEq("PortRangeForwardCount"), StrEq("0")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(platform, runCommand(StrEq("sysevent set firewall-restart"))).WillOnce(Return(0));
+    EXPECT_EQ(0, rollback_PortForwarding());
+    expectCacheValue("SinglePortForwardCount", "0");
+    expectCacheValue("PortRangeForwardCount", "0");
+}
+
+TEST_F(PortForwardingWebconfigTest, GetBlobVersionReadsPersistedValue)
+{
+    char subdoc[] = "portforwarding";
+    const char version[] = "123";
+    EXPECT_CALL(*g_syscfgMock, syscfg_get(IsNull(), StrEq("portforwarding_version"), _, _))
+        .WillOnce(DoAll(SetArrayArgument<2>(version, version + sizeof(version)), Return(0)));
+    EXPECT_EQ(123u, getBlobVersion(subdoc));
+}
+
+TEST_F(PortForwardingWebconfigTest, GetBlobVersionReturnsZeroWhenMissing)
+{
+    char subdoc[] = "portforwarding";
+    EXPECT_CALL(*g_syscfgMock, syscfg_get(IsNull(), StrEq("portforwarding_version"), _, _))
+        .WillOnce(Return(-1));
+    EXPECT_EQ(0u, getBlobVersion(subdoc));
+}
+
+TEST_F(PortForwardingWebconfigTest, SetBlobVersionPersistsFullUint32Range)
+{
+    char subdoc[] = "portforwarding";
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_commit(IsNull(), StrEq("portforwarding_version"), StrEq("4294967295")))
+        .WillOnce(Return(0));
+    EXPECT_EQ(0, setBlobVersion(subdoc, std::numeric_limits<uint32_t>::max()));
+}
+
+TEST_F(PortForwardingWebconfigTest, SetBlobVersionReportsPersistenceFailure)
+{
+    char subdoc[] = "portforwarding";
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_commit(IsNull(), StrEq("portforwarding_version"), StrEq("1")))
+        .WillOnce(Return(-1));
+    EXPECT_EQ(-1, setBlobVersion(subdoc, 1));
+}
+
+TEST_F(PortForwardingWebconfigTest, FrameworkRegistersSubdocumentsAndVersionCallbacks)
+{
+    EXPECT_CALL(*g_webconfigFwMock, register_sub_docs(_, 7, getBlobVersion, setBlobVersion))
+        .WillOnce(Invoke([](blobRegInfo *data, int count, getVersion, setVersion) {
+            const char *names[] = {"portforwarding", "wan", "macbinding", "lan",
+                                   "hotspot", "connectedbuilding", "webui"};
+            for (int i = 0; i < count; ++i)
+                EXPECT_STREQ(names[i], data[i].subdoc_name);
+            free(data);
+        }));
+    EXPECT_CALL(platform, initMaster()).Times(1);
+    webConfigFrameworkInit();
+}
+
+TEST_F(PortForwardingWebconfigTest, Base64DecodeRejectsNullArguments)
+{
+    char input[] = "YWJj";
+    char *buffer = nullptr;
+    int size = 0;
+    EXPECT_CALL(*g_base64Mock, b64_get_decoded_buffer_size(_)).Times(0);
+    EXPECT_EQ(-1, get_base64_decodedbuffer(nullptr, &buffer, &size));
+    EXPECT_EQ(-1, get_base64_decodedbuffer(input, nullptr, &size));
+    EXPECT_EQ(-1, get_base64_decodedbuffer(input, &buffer, nullptr));
+}
+
+TEST_F(PortForwardingWebconfigTest, Base64DecodeReturnsAllocatedBytesAndSize)
+{
+    char input[] = "YWJj";
+    const uint8_t decoded[] = {'a', 'b', 'c'};
+    char *buffer = nullptr;
+    int size = 0;
+    EXPECT_CALL(*g_base64Mock, b64_get_decoded_buffer_size(4)).WillOnce(Return(3));
+    EXPECT_CALL(*g_base64Mock, b64_decode(_, 4, _))
+        .WillOnce(DoAll(SetArrayArgument<2>(decoded, decoded + sizeof(decoded)), Return(3)));
+    EXPECT_CALL(*g_parodusInterfaceMock, getCurrentTime(_)).Times(2);
+    EXPECT_CALL(*g_parodusInterfaceMock, timeValDiff(_, _)).WillOnce(Return(0));
+    ASSERT_EQ(0, get_base64_decodedbuffer(input, &buffer, &size));
+    std::unique_ptr<char, decltype(&free)> ownedBuffer(buffer, &free);
+    ASSERT_NE(nullptr, ownedBuffer);
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(0, memcmp(buffer, decoded, sizeof(decoded)));
+}
+
+TEST_F(PortForwardingWebconfigTest, MsgpackRejectsMissingInput)
+{
+    char input[] = "data";
+    EXPECT_CALL(*g_msgpackMock, msgpack_zone_init(_, _)).Times(0);
+    EXPECT_EQ(MSGPACK_UNPACK_NOMEM_ERROR, get_msgpack_unpack_status(nullptr, 4));
+    EXPECT_EQ(MSGPACK_UNPACK_NOMEM_ERROR, get_msgpack_unpack_status(input, 0));
+}
+
+class WebconfigUnpackTest : public PortForwardingWebconfigTest,
+                           public WithParamInterface<msgpack_unpack_return> {};
+
+TEST_P(WebconfigUnpackTest, PropagatesUnpackStatusAndDestroysZone)
+{
+    char input[] = "data";
+    InSequence sequence;
+    EXPECT_CALL(*g_msgpackMock, msgpack_zone_init(_, 2048)).WillOnce(Return(true));
+    EXPECT_CALL(*g_msgpackMock, msgpack_unpack(input, 4, IsNull(), _, _))
+        .WillOnce(Return(GetParam()));
+    EXPECT_CALL(*g_msgpackMock, msgpack_zone_destroy(_)).Times(1);
+    EXPECT_EQ(GetParam(), get_msgpack_unpack_status(input, 4));
+}
+
+INSTANTIATE_TEST_SUITE_P(UnpackResults, WebconfigUnpackTest, Values(
+    MSGPACK_UNPACK_SUCCESS, MSGPACK_UNPACK_EXTRA_BYTES, MSGPACK_UNPACK_CONTINUE,
+    MSGPACK_UNPACK_PARSE_ERROR, MSGPACK_UNPACK_NOMEM_ERROR
+));
+
+} // namespace
