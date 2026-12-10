@@ -2279,11 +2279,28 @@ Relay_Validate
     if (retPsmGet == CCSP_SUCCESS && dns_relay_1 != NULL)
     {
         if(pRelay && (pRelay->bEnabled == TRUE)) {
-            PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.2.dnsserver", NULL, &dns_relay_2);
-            PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.3.dnsserver", NULL, &dns_relay_3);
-            PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.4.dnsserver", NULL, &dns_relay_4);
+            retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.2.dnsserver", NULL, &dns_relay_2);
+            if (retPsmGet != CCSP_SUCCESS)
+            {
+                dns_relay_2 = NULL;
+            }
 
-            if((strlen(dns_relay_1) <= 1) && (strlen(dns_relay_2) <= 1) && (strlen(dns_relay_3) <= 1) && (strlen(dns_relay_4) <= 1))
+            retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.3.dnsserver", NULL, &dns_relay_3);
+            if (retPsmGet != CCSP_SUCCESS)
+            {
+                dns_relay_3 = NULL;
+            }
+
+            retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.4.dnsserver", NULL, &dns_relay_4);
+            if (retPsmGet != CCSP_SUCCESS)
+            {
+                dns_relay_4 = NULL;
+            }
+
+            if ((strlen(dns_relay_1) <= 1) &&
+                (dns_relay_2 == NULL || strlen(dns_relay_2) <= 1) &&
+                (dns_relay_3 == NULL || strlen(dns_relay_3) <= 1) &&
+                (dns_relay_4 == NULL || strlen(dns_relay_4) <= 1))
             {
                 CcspTraceWarning(("Realy_Validate() failed dns server is empty.\n"));
                 pRelay->bEnabled = FALSE;
@@ -3315,6 +3332,23 @@ Forwarding_SetParamStringValue
     {
         if ( COSA_DML_DNS_ADDR_SRC_Static  == pForward->Type )
         {
+            struct in_addr  in4;
+            struct in6_addr in6;
+
+            if (pString == NULL)
+            {
+                return FALSE;
+            }
+
+            /* Empty string clears the slot; nonempty must be IPv4 or IPv6 */
+            if (pString[0] != '\0' &&
+                inet_pton(AF_INET, pString, &in4) != 1 &&
+                inet_pton(AF_INET6, pString, &in6) != 1)
+            {
+                CcspTraceWarning(("DNSServer must be a valid IPv4 or IPv6 address\n"));
+                return FALSE;
+            }
+
             rc = STRCPY_S_NOCLOBBER(pForward->DNSServer, sizeof(pForward->DNSServer), pString);
             if(rc != EOK)
             {

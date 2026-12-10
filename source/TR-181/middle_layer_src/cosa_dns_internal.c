@@ -388,6 +388,7 @@ CosaDNSInitialize
             pDnsServer2 = AnscAllocateMemory(sizeof(COSA_DML_DNS_CLIENT_SERVER));
             if (!pDnsServer2)
             {
+                AnscFreeMemory(pCosaContext);
                 AnscFreeMemory(pDnsServer);
                 returnStatus = ANSC_STATUS_RESOURCES;
                 goto  EXIT;
@@ -527,6 +528,7 @@ CosaDNSInitialize
             pForward2 = AnscAllocateMemory(sizeof(COSA_DML_DNS_RELAY_ENTRY));
             if ( !pForward2 )
             {
+                AnscFreeMemory(pCosaContext2);
                 AnscFreeMemory(pForward);
                 returnStatus = ANSC_STATUS_RESOURCES;
                 goto  EXIT;

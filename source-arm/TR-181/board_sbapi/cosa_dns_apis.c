@@ -1786,7 +1786,10 @@ CosaDmlDnsRelayGetServers
        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, param_name, NULL, &param_value);
        if (retPsmGet == CCSP_SUCCESS && param_value != NULL)
        {
-           AnscCopyString(pForward[i].Alias,param_value);
+           if (AnscSizeOfString(param_value) < sizeof(pForward[i].Alias))
+           {
+               AnscCopyString(pForward[i].Alias, param_value);
+           }
            ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(param_value);
        }
 
@@ -1794,7 +1797,10 @@ CosaDmlDnsRelayGetServers
        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, param_name, NULL, &param_value);
        if (retPsmGet == CCSP_SUCCESS && param_value != NULL)
        {
-           AnscCopyString(pForward[i].Interface,param_value);
+           if (AnscSizeOfString(param_value) < sizeof(pForward[i].Interface))
+           {
+               AnscCopyString(pForward[i].Interface, param_value);
+           }
            ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(param_value);
        }
 
@@ -1802,7 +1808,10 @@ CosaDmlDnsRelayGetServers
        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, param_name, NULL, &param_value);
        if (retPsmGet == CCSP_SUCCESS && param_value != NULL)
        {
-           AnscCopyString(pForward[i].DNSServer,param_value);
+           if (AnscSizeOfString(param_value) < sizeof(pForward[i].DNSServer))
+           {
+               AnscCopyString(pForward[i].DNSServer, param_value);
+           }
            ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(param_value);
        }
 
@@ -1816,9 +1825,15 @@ CosaDmlDnsRelayGetServers
     for (i=0; i < dynCount; i++)
     {
        pDynServer[i].InstanceNumber = i + (staticCount + 1);
-       AnscCopyString(pDynServer[i].DNSServer,  dhcpcDns.dns_server[i]);
-       AnscCopyString(pDynServer[i].Interface, DEFAULT_WAN_INTERFACE);
-       AnscCopyString(pDynServer[i].Alias, dhcpcDns.s_alias[i]);
+       if (AnscSizeOfString(dhcpcDns.dns_server[i]) < sizeof(pDynServer[i].DNSServer))
+       {
+           AnscCopyString(pDynServer[i].DNSServer, dhcpcDns.dns_server[i]);
+       }
+       if (AnscSizeOfString(DEFAULT_WAN_INTERFACE) < sizeof(pDynServer[i].Interface))
+       {
+           AnscCopyString(pDynServer[i].Interface, DEFAULT_WAN_INTERFACE);
+       }
+       snprintf(pDynServer[i].Alias, sizeof(pDynServer[i].Alias), "%s", dhcpcDns.s_alias[i]);
        pDynServer[i].bEnabled = TRUE;
        pDynServer[i].Status = COSA_DML_DNS_STATUS_Enabled;
        af = CHECK_V4_V6(dhcpcDns.dns_server[i]);
@@ -2015,9 +2030,23 @@ static int update_proxy_state (BOOLEAN bEnabled)
     retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.1.dnsserver", NULL, &dns_relay_1);
     if ((retPsmGet == CCSP_SUCCESS) && (dns_relay_1 != NULL) && (bEnabled == TRUE ))
     {
-        PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.2.dnsserver", NULL, &dns_relay_2);
-        PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.3.dnsserver", NULL, &dns_relay_3);
-        PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.4.dnsserver", NULL, &dns_relay_4);
+        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.2.dnsserver", NULL, &dns_relay_2);
+        if (retPsmGet != CCSP_SUCCESS)
+        {
+            dns_relay_2 = NULL;
+        }
+
+        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.3.dnsserver", NULL, &dns_relay_3);
+        if (retPsmGet != CCSP_SUCCESS)
+        {
+            dns_relay_3 = NULL;
+        }
+
+        retPsmGet = PSM_Get_Record_Value2(bus_handle, g_Subsystem, "dmsb.dns.forwarding.4.dnsserver", NULL, &dns_relay_4);
+        if (retPsmGet != CCSP_SUCCESS)
+        {
+            dns_relay_4 = NULL;
+        }
 
         if ((strlen(dns_relay_1) <= 1) &&
             (dns_relay_2 == NULL || strlen(dns_relay_2) <= 1) &&
@@ -2120,7 +2149,10 @@ CosaDmlDnsRelaySetServer
         if((strncasecmp(oldDnsserver,param_value,sizeof(param_value))!=0) && (g_DnsRelayEnabled == TRUE))
         {
             fp = popen("sysevent set dhcp_server-stop;sysevent set dhcp_server-start","r");
-            pclose(fp);
+            if (fp)
+            {
+                pclose(fp);
+            }
         }
 
         ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(oldDnsserver);
@@ -2154,7 +2186,10 @@ CosaDmlDnsRelaySetServer
         if((strncasecmp(oldDnsserver,param_value,sizeof(param_value))!=0) && (g_DnsRelayEnabled == TRUE))
         {
             fp = popen("sysevent set dhcp_server-stop;sysevent set dhcp_server-start","r");
-            pclose(fp);
+            if (fp)
+            {
+                pclose(fp);
+            }
         }
 
         ((CCSP_MESSAGE_BUS_INFO *)bus_handle)->freefunc(oldDnsserver);
