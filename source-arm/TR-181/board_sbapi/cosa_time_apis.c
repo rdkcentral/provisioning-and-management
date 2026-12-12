@@ -1245,7 +1245,7 @@ CosaDmlTimeGetTimeOffset
         }
     }
 #endif
-    if(access("/nvram/ETHWAN_ENABLE", 0))
+    if(access("/nvram/ETHWAN_ENABLE", 0) && access("/nvram/PON_GATEWAY", 0))
     {
 	if( platform_hal_getTimeOffSet(pTimeOffset) == RETURN_OK )
 	{
