@@ -5880,17 +5880,40 @@ static BOOLEAN g_routeinfo_enabled = FALSE;
 
 static int _set_routeinfo_to_sysctl(BOOLEAN bEnabled)
 {
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char wanInterface[BUFLEN_32] = {'\0'};
+    char sysctl_file[BUFLEN_128];
+    PandM_GetWanInterface(wanInterface);
+#endif
+
     if (bEnabled)
     {
         /*Enable kernel by modify sysctl params*/
+#if defined(FEATURE_RDKB_MULTIWAN)
+        snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/forwarding", wanInterface);
+        _write_sysctl_file(sysctl_file, 0);
+
+        snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/accept_ra_rtr_pref", wanInterface);
+        _write_sysctl_file(sysctl_file, 1);
+
+        snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/accept_ra_rt_info_max_plen", wanInterface);
+        _write_sysctl_file(sysctl_file, 128);
+#else
         _write_sysctl_file("/proc/sys/net/ipv6/conf/"COSA_DML_ROUTEINFO_IFNAME"/forwarding", 0);
         _write_sysctl_file("/proc/sys/net/ipv6/conf/"COSA_DML_ROUTEINFO_IFNAME"/accept_ra_rtr_pref", 1);
         _write_sysctl_file("/proc/sys/net/ipv6/conf/"COSA_DML_ROUTEINFO_IFNAME"/accept_ra_rt_info_max_plen", 128);
+#endif
     }
     else 
     {
         /*Disable kernel by modify sysctl params*/
+#if defined(FEATURE_RDKB_MULTIWAN)
+       snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/accept_ra_rtr_pref", wanInterface);
+        _write_sysctl_file(sysctl_file, 0);
+#else
         _write_sysctl_file("/proc/sys/net/ipv6/conf/"COSA_DML_ROUTEINFO_IFNAME"/accept_ra_rtr_pref", 0);
+#endif
+
     }    
     return 0;
 }
@@ -6041,6 +6064,10 @@ static int _routeinfo_get_lft(char * prefix, char * lft_str, int lft_str_size)
     int   expire_time = 0;
     int   found = 0;
     errno_t  safec_rc = -1;
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char wanInterface[BUFLEN_32] = {'\0'};
+    PandM_GetWanInterface(wanInterface);
+#endif
 
     v_secure_system("ip -6 route show > " TMP_ROUTEINFO_OUTPUT);
 
@@ -6049,7 +6076,11 @@ static int _routeinfo_get_lft(char * prefix, char * lft_str, int lft_str_size)
     {
         while (fgets(line, sizeof(line), fp))
         {
+#if defined(FEATURE_RDKB_MULTIWAN)
+            safec_rc = sprintf_s(buf, sizeof(buf), "dev %s ", wanInterface);
+#else
             safec_rc = sprintf_s(buf, sizeof(buf), "dev %s ", COSA_DML_ROUTEINFO_IFNAME);
+#endif
             if(safec_rc < EOK)
             {
                ERR_CHK(safec_rc);
