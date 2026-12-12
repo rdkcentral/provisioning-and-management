@@ -1158,6 +1158,7 @@ Firewall1_GetParamBoolValue
     UNREFERENCED_PARAMETER(hInsContext);
     PCOSA_DATAMODEL_SECURITY        pCosaDMSecurity = (PCOSA_DATAMODEL_SECURITY)g_pCosaBEManager->hSecurity;
     PCOSA_DML_FIREWALL_CFG2         pFirewallCfg    = &pCosaDMSecurity->FirewallConfig;
+    char buf[8] = {0};
 
     if(fwSync)
     {
@@ -1168,26 +1169,43 @@ Firewall1_GetParamBoolValue
     /* check the parameter name and return the corresponding value */
     if (strcmp(ParamName, "L2TPPassthrough") == 0)
     {
-        /* collect value */
-        *pBool = pFirewallCfg->L2TPPassthrough;
+       /* collect value */
+       memset(buf,0,sizeof(buf));
+       syscfg_get( NULL, "blockl2tp::result", buf, sizeof(buf));
+       if (strncmp(buf, "ACCEPT", sizeof(buf)) == 0)
+           *pBool = TRUE;
+       else
+           *pBool = FALSE;
 
-        return TRUE;
+       return TRUE;
     }
 
     if (strcmp(ParamName, "PPTPPassthrough") == 0)
     {
-        /* collect value */
-        *pBool = pFirewallCfg->PPTPPassthrough;
+       /* collect value */
+       memset(buf,0,sizeof(buf));
+       syscfg_get( NULL, "blockpptp::result", buf, sizeof(buf));
+       if (strncmp(buf, "ACCEPT", sizeof(buf)) == 0)
+           *pBool = TRUE;
+       else
+           *pBool = FALSE;
 
-        return TRUE;
+       return TRUE;
     }
 
     if (strcmp(ParamName, "IPSecPassthrough") == 0)
     {
         /* collect value */
         *pBool = pFirewallCfg->IPSecPassthrough;
+       /* collect value */
+       memset(buf,0,sizeof(buf));
+       syscfg_get( NULL, "blockipsec::result", buf, sizeof(buf));
+       if (strncmp(buf, "ACCEPT", sizeof(buf)) == 0)
+           *pBool = TRUE;
+       else
+           *pBool = FALSE;
 
-        return TRUE;
+       return TRUE;
     }
 
     if (strcmp(ParamName, "SSLPassthrough") == 0)
