@@ -25,7 +25,9 @@
 #include <gmock/gmock.h>
 
 #define GTEST_DEFAULT_RESULT_FILEPATH "/tmp/Gtest_Report/"
+#ifndef GTEST_DEFAULT_RESULT_FILENAME
 #define GTEST_DEFAULT_RESULT_FILENAME "CcspPandMSsp_gtest_report.json"
+#endif
 #define GTEST_REPORT_FILEPATH_SIZE 128
 
 class PandMSSPEnvironment : public ::testing::Environment
