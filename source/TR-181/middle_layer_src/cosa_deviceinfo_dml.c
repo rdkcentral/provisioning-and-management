@@ -14840,7 +14840,7 @@ RDKRemoteDebugger_SetParamBoolValue
     return FALSE;
 }
 
-
+#define RDKSERVICEHUB_SYSCFG_KEY "RDKServiceHubEnabled"
 /**********************************************************************
 
  APIs for Object:
@@ -14867,24 +14867,12 @@ RDKServiceHub_GetParamBoolValue
     UNREFERENCED_PARAMETER(hInsContext);
     if (strcmp(ParamName, "Enable") == 0)
     {
-        if (syscfg_get(NULL, "RDKServiceHub", buf, sizeof(buf)) != 0)
-        {
-            *pBool = FALSE;
-            return TRUE;
-        }
+        *pBool = FALSE;
 
-        if (!strncmp(buf, "true", 4))
+        if (syscfg_get(NULL, RDKSERVICEHUB_SYSCFG_KEY, buf, sizeof(buf)) == 0 &&
+            strncmp(buf, "true", 4) == 0)
         {
             *pBool = TRUE;
-        }
-        else if (!strncmp(buf, "false", 5))
-        {
-            *pBool = FALSE;
-        }
-        else
-        {
-            CcspTraceWarning(("%s: syscfg_get: value of RDKServiceHub invalid!\n", __FUNCTION__));
-             return FALSE;
         }
 
         return TRUE;
@@ -14909,16 +14897,16 @@ RDKServiceHub_SetParamBoolValue
     {
         char *value = (bValue == TRUE) ? "true" : "false";
 
-        syscfg_get(NULL, "RDKServiceHub", buf, sizeof(buf));
+        syscfg_get(NULL, RDKSERVICEHUB_SYSCFG_KEY, buf, sizeof(buf));
 
         if (!strncmp(buf, value, strlen(value)))
         {
             return TRUE;
         }
 
-        if (syscfg_set_commit(NULL, "RDKServiceHub", value) != 0)
+        if (syscfg_set_commit(NULL, RDKSERVICEHUB_SYSCFG_KEY, value) != 0)
         {
-            CcspTraceWarning(("%s: syscfg_set failed on RDKServiceHub\n", __FUNCTION__));
+            CcspTraceWarning(("%s: syscfg_set failed on %s\n", __FUNCTION__, RDKSERVICEHUB_SYSCFG_KEY));
             return FALSE;
         }
 
