@@ -14840,6 +14840,104 @@ RDKRemoteDebugger_SetParamBoolValue
     return FALSE;
 }
 
+
+/**********************************************************************
+
+ APIs for Object:
+
+    Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.RDKServiceHub.Enable
+
+    *  RDKServiceHub_GetParamBoolValue
+    *  RDKServiceHub_SetParamBoolValue
+
+    The value is persisted in syscfg (default false)
+
+**********************************************************************/
+
+BOOL
+RDKServiceHub_GetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL*                       pBool
+    )
+{
+    char buf[6] = { 0 };
+
+    UNREFERENCED_PARAMETER(hInsContext);
+    if (strcmp(ParamName, "Enable") == 0)
+    {
+        if (syscfg_get(NULL, "RDKServiceHub", buf, sizeof(buf)) != 0)
+        {
+            *pBool = FALSE;
+            return TRUE;
+        }
+
+        if (!strncmp(buf, "true", 4))
+        {
+            *pBool = TRUE;
+        }
+        else if (!strncmp(buf, "false", 5))
+        {
+            *pBool = FALSE;
+        }
+        else
+        {
+            CcspTraceWarning(("%s: syscfg_get: value of RDKServiceHub invalid!\n", __FUNCTION__));
+             return FALSE;
+        }
+
+        return TRUE;
+    }
+
+    CcspTraceWarning(("%s: Unsupported parameter '%s'\n", __FUNCTION__, ParamName));
+    return FALSE;
+}
+
+BOOL
+RDKServiceHub_SetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL                        bValue
+    )
+{
+    char buf[6] = { 0 };
+
+    UNREFERENCED_PARAMETER(hInsContext);
+    if (strcmp(ParamName, "Enable") == 0)
+    {
+        char *value = (bValue == TRUE) ? "true" : "false";
+
+        syscfg_get(NULL, "RDKServiceHub", buf, sizeof(buf));
+
+        if (!strncmp(buf, value, strlen(value)))
+        {
+            return TRUE;
+        }
+
+        if (syscfg_set_commit(NULL, "RDKServiceHub", value) != 0)
+        {
+            CcspTraceWarning(("%s: syscfg_set failed on RDKServiceHub\n", __FUNCTION__));
+            return FALSE;
+        }
+
+        if (bValue == TRUE)
+        {
+            v_secure_system("systemctl start rdk-service-hub.service");
+        }
+        else
+        {
+            v_secure_system("systemctl stop rdk-service-hub.service");
+        }
+
+        return TRUE;
+    }
+
+    CcspTraceWarning(("%s: Unsupported parameter '%s'\n", __FUNCTION__, ParamName));
+    return FALSE;
+}
+
 /***********************************************************************
 
  APIs for Object:
