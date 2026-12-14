@@ -30,6 +30,19 @@ extern "C" {
         (void)value;
         return T2ERROR_SUCCESS;
     }
+
+    /* Records the last t2_event_s call so tests can assert on telemetry markers. */
+    char g_t2EventSMarker[128] = {0};
+    char g_t2EventSValue[256] = {0};
+    int  g_t2EventSCount = 0;
+
+    T2ERROR t2_event_s(const char *marker, const char *value)
+    {
+        snprintf(g_t2EventSMarker, sizeof(g_t2EventSMarker), "%s", marker ? marker : "");
+        snprintf(g_t2EventSValue, sizeof(g_t2EventSValue), "%s", value ? value : "");
+        g_t2EventSCount++;
+        return T2ERROR_SUCCESS;
+    }
 }
 
 PCOSA_BACKEND_MANAGER_OBJECT g_pCosaBEManager = NULL;
@@ -58,6 +71,7 @@ cosaDeviceInfoApisMock * g_cosaDeviceInfoApisMock = nullptr;
 parodusInterfaceMock *g_parodusInterfaceMock = nullptr;
 cosaDeviceInfoApisCustomMock * g_cosaDeviceInfoApisCustomMock = nullptr;
 AnscWrapperApiMock * g_anscWrapperApiMock = nullptr;
+SecureWrapperMock * g_securewrapperMock = nullptr;
 
 PandMSSPTestFixture::PandMSSPTestFixture()
 {
@@ -83,6 +97,7 @@ PandMSSPTestFixture::PandMSSPTestFixture()
     g_cosaDeviceInfoApisMock = new cosaDeviceInfoApisMock;
     g_parodusInterfaceMock = new parodusInterfaceMock;
     g_cosaDeviceInfoApisCustomMock = new cosaDeviceInfoApisCustomMock;
+    g_securewrapperMock = new SecureWrapperMock;
 }
 
 PandMSSPTestFixture::~PandMSSPTestFixture()
@@ -109,6 +124,7 @@ PandMSSPTestFixture::~PandMSSPTestFixture()
     delete g_cosaDeviceInfoApisMock;
     delete g_parodusInterfaceMock;
     delete g_cosaDeviceInfoApisCustomMock;
+    delete g_securewrapperMock;
 
     g_rbusHandlerMock = nullptr;
     g_utopiaMock = nullptr;
@@ -132,6 +148,7 @@ PandMSSPTestFixture::~PandMSSPTestFixture()
     g_cosaDeviceInfoApisMock = nullptr;
     g_parodusInterfaceMock = nullptr;
     g_cosaDeviceInfoApisCustomMock = nullptr;
+    g_securewrapperMock = nullptr;
 }
 
 void PandMSSPTestFixture::SetUp()

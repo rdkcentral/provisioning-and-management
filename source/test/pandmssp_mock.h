@@ -44,6 +44,7 @@
 #include <mocks/mock_base64.h>
 #include <mocks/mock_msgpack.h>
 #include <mocks/mock_ansc_wrapper_api.h>
+#include <mocks/mock_securewrapper.h>
 
 class PandMSSPTestFixture : public ::testing::Test {
   protected:
