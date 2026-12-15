@@ -98,6 +98,9 @@
 #if defined(WAN_MANAGER_UNIFICATION_ENABLED)
 #include "cosa_x_cisco_com_devicecontrol_internal.h"
 #include <errno.h>
+#if defined(RDK_ONEWIFI)
+#include "cosa_repurposed_vap_apis.h"
+#endif
 #endif
 
 extern void* g_pDslhDmlAgent;
@@ -4455,6 +4458,11 @@ parameterValStruct_t valCommit1[] = {
                     bus_info->freefunc(faultParam);
                     faultParam = NULL;
                 }  
+
+#if defined(RDK_ONEWIFI)
+        /* Repurposed 2.4GHz VAP (SSID.9) follows the private SSIDs only when Repurposed2GVap.Status is true */
+        CosaRepurposedVap_HandleBridgeModeWifi(ppComponents[0]->componentName, ppComponents[0]->dbusPath, acSetSSIDString);
+#endif
         
                
       ret = CcspBaseIf_setParameterValues

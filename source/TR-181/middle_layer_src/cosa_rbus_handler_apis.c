@@ -53,6 +53,9 @@ unsigned int gSubscribersCount_IPv6 = 0;
 #include "speedboost_dml.h"
 #include "speedboost_apis.h"
 #endif /*SPEED_BOOST_SUPPORTED*/
+#if defined(RDK_ONEWIFI) && defined(RBUS_BUILD_FLAG_ENABLE)
+#include "cosa_repurposed_vap_apis.h"
+#endif /* RDK_ONEWIFI && RBUS_BUILD_FLAG_ENABLE */
 
 rbusHandle_t handle;
 static char g_wanState[64] = "Unknown";
@@ -1489,6 +1492,108 @@ void Cosa_Rbus_Handler_SubscribeWanStatusEvent( void )
 }
 #endif /**  RBUS_BUILD_FLAG_ENABLE && !_HUB4_PRODUCT_REQ_ && !RDKB_EXTENDER_ENABLED */
 
+#if defined(RDK_ONEWIFI) && defined(RBUS_BUILD_FLAG_ENABLE)
+/* Max time in seconds to retry the subscription while OneWifi is not yet registered */
+#define REPURPOSED_VAP_SUBSCRIBE_TIMEOUT 600
+
+static int Cosa_Rbus_Handler_ValueToBool(rbusValue_t value, bool *pStatus)
+{
+    char *pStr = NULL;
+    int ret = -1;
+
+    if (value == NULL)
+        return -1;
+
+    if (rbusValue_GetType(value) == RBUS_BOOLEAN)
+    {
+        *pStatus = rbusValue_GetBoolean(value);
+        return 0;
+    }
+
+    pStr = rbusValue_ToString(value, NULL, 0);
+    if (pStr != NULL)
+    {
+        if ((strcmp(pStr, "true") == 0) || (strcmp(pStr, "1") == 0))
+        {
+            *pStatus = true;
+            ret = 0;
+        }
+        else if ((strcmp(pStr, "false") == 0) || (strcmp(pStr, "0") == 0))
+        {
+            *pStatus = false;
+            ret = 0;
+        }
+        free(pStr);
+    }
+    return ret;
+}
+
+static void Cosa_Rbus_Handler_RepurposedVapStatus_EventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbusEventSubscription_t* subscription)
+{
+    (void)handle;
+    (void)subscription;
+    bool status = false;
+
+    if ((event == NULL) || (event->data == NULL))
+    {
+        CcspTraceError(("%s %d : invalid event\n", __FUNCTION__, __LINE__));
+        return;
+    }
+
+    if (Cosa_Rbus_Handler_ValueToBool(rbusObject_GetValue(event->data, "value"), &status) != 0)
+    {
+        CcspTraceError(("%s %d : failed to parse %s value\n", __FUNCTION__, __LINE__, REPURPOSED_2G_VAP_STATUS_DM));
+        return;
+    }
+
+    CcspTraceInfo(("%s: %s changed to %s\n", __FUNCTION__, REPURPOSED_2G_VAP_STATUS_DM, status ? "true" : "false"));
+    CosaRepurposedVap_OnStatusChange(status);
+}
+
+static void Cosa_Rbus_Handler_RepurposedVapStatus_SubscribeHandler(rbusHandle_t handle, rbusEventSubscription_t* subscription, rbusError_t error)
+{
+    (void)handle;
+    (void)subscription;
+
+    if (error != RBUS_ERROR_SUCCESS)
+    {
+        CcspTraceError(("%s %d - Failed to subscribe %s, Error=%s\n", __FUNCTION__, __LINE__, REPURPOSED_2G_VAP_STATUS_DM, rbusError_ToString(error)));
+        return;
+    }
+    CcspTraceInfo(("%s %d - Successfully subscribed to %s\n", __FUNCTION__, __LINE__, REPURPOSED_2G_VAP_STATUS_DM));
+}
+
+int Cosa_Rbus_Handler_GetRepurposedVapStatus(bool *pStatus)
+{
+    rbusError_t rc;
+
+    if (pStatus == NULL)
+        return -1;
+
+    rc = rbus_getBoolean(handle, REPURPOSED_2G_VAP_STATUS_DM, pStatus);
+    if (rc != RBUS_ERROR_SUCCESS)
+    {
+        CcspTraceWarning(("%s %d - Failed to get %s, Error=%s\n", __FUNCTION__, __LINE__, REPURPOSED_2G_VAP_STATUS_DM, rbusError_ToString(rc)));
+        return -1;
+    }
+    return 0;
+}
+
+void Cosa_Rbus_Handler_SubscribeRepurposedVapStatus( void )
+{
+    rbusError_t rc;
+
+    CosaRepurposedVap_Init(Cosa_Rbus_Handler_GetRepurposedVapStatus);
+
+    rc = rbusEvent_SubscribeAsync(handle, REPURPOSED_2G_VAP_STATUS_DM, Cosa_Rbus_Handler_RepurposedVapStatus_EventHandler,
+                                  Cosa_Rbus_Handler_RepurposedVapStatus_SubscribeHandler, NULL, REPURPOSED_VAP_SUBSCRIBE_TIMEOUT);
+    if (rc != RBUS_ERROR_SUCCESS)
+    {
+        CcspTraceError(("%s %d - Failed to subscribe async %s, Error=%s\n", __FUNCTION__, __LINE__, REPURPOSED_2G_VAP_STATUS_DM, rbusError_ToString(rc)));
+    }
+}
+#endif /* RDK_ONEWIFI && RBUS_BUILD_FLAG_ENABLE */
+
 #if  defined  (WAN_FAILOVER_SUPPORTED) || defined(RDKB_EXTENDER_ENABLED) ||  defined(RBUS_BUILD_FLAG_ENABLE) ||  defined(_HUB4_PRODUCT_REQ_) || defined (_PLATFORM_RASPBERRYPI_) || defined (WIFI_MANAGE_SUPPORTED) || defined (RBUS_WAN_IP)
 /***********************************************************************
 
@@ -1547,6 +1652,9 @@ rbusError_t devCtrlRbusInit()
         //Subscribe WAN Status Event
 	Cosa_Rbus_Handler_SubscribeWanStatusEvent();
 #endif /**  RBUS_BUILD_FLAG_ENABLE && !_HUB4_PRODUCT_REQ_ && !RDKB_EXTENDER_ENABLED */
+#if defined(RDK_ONEWIFI) && defined(RBUS_BUILD_FLAG_ENABLE)
+	Cosa_Rbus_Handler_SubscribeRepurposedVapStatus();
+#endif /* RDK_ONEWIFI && RBUS_BUILD_FLAG_ENABLE */
 	return rc;
 }
 #endif
