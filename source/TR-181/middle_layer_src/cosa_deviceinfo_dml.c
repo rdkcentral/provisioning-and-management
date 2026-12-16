@@ -17707,7 +17707,6 @@ ReverseSSH_SetParamStringValue
     }
 
     CcspTraceWarning(("Unsupported parameter '%s'\n", ParamName));
-
     return FALSE;
 }
 
