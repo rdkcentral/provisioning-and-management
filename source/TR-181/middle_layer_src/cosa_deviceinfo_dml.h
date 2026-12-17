@@ -2823,6 +2823,18 @@ BOOL xSystemdAnalyze_GetParamBoolValue(ANSC_HANDLE hInsContext, char* ParamName,
 
  APIs for Object:
 
+    Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.RDKServiceHub.Enable
+
+    *  RDKServiceHub_GetParamBoolValue
+    *  RDKServiceHub_SetParamBoolValue
+***********************************************************************/
+BOOL RDKServiceHub_GetParamBoolValue(ANSC_HANDLE hInsContext, char* ParamName, BOOL* pBool);
+BOOL RDKServiceHub_SetParamBoolValue(ANSC_HANDLE hInsContext, char* ParamName, BOOL bValue);
+
+/***********************************************************************
+
+ APIs for Object:
+
     Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.meminsight.Enable
     Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.meminsight.Trigger
     Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.meminsight.Args
