@@ -3381,6 +3381,8 @@ CosaDmlDiUiBrandingInit
 		return ANSC_STATUS_FAILURE;	
 	}
 
+	char *bootstrapFile = BOOTSTRAP_INFO_FILE;
+
 	memset(PUiBrand, 0, sizeof(COSA_DATAMODEL_RDKB_UIBRANDING));	
 	if (access(BOOTSTRAP_INFO_FILE, F_OK) != 0)	
 	{
@@ -3388,7 +3390,12 @@ CosaDmlDiUiBrandingInit
         snprintf(cmd, sizeof(cmd), "cp %s %s", "/etc/partners_defaults.json", PARTNERS_INFO_FILE);
 		CcspTraceWarning(("%s\n",cmd));
 		system(cmd);*/
-                return ANSC_STATUS_FAILURE;
+		if (access(BOOTSTRAP_INFO_FILE_BACKUP, F_OK) != 0)
+		{
+			return ANSC_STATUS_FAILURE;
+		}
+		CcspTraceWarning(("%s-%d : %s not found, falling back to %s\n", __FUNCTION__, __LINE__, BOOTSTRAP_INFO_FILE, BOOTSTRAP_INFO_FILE_BACKUP ));
+		bootstrapFile = BOOTSTRAP_INFO_FILE_BACKUP;
 	}
 
 #if defined (HUB4_PRODUCT_REQ)
@@ -3410,7 +3417,7 @@ CosaDmlDiUiBrandingInit
         }
 #endif
 
-	 fileRead = fopen( BOOTSTRAP_INFO_FILE, "r" );
+	 fileRead = fopen( bootstrapFile, "r" );
 	 if( fileRead == NULL ) 
 	 {
 		 CcspTraceWarning(("%s-%d : Error in opening JSON file\n" , __FUNCTION__, __LINE__ ));
