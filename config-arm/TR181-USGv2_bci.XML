@@ -1649,7 +1649,6 @@
                                </parameter>
                            </parameters>
                        </object>
-                       <object>
 			<object>
                         	<name>RBUS</name>
                         	<objectType>object</objectType>
