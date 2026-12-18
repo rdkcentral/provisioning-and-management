@@ -14840,6 +14840,7 @@ RDKRemoteDebugger_SetParamBoolValue
     return FALSE;
 }
 
+
 /***********************************************************************
 
  APIs for Object:
@@ -14957,6 +14958,93 @@ RDKDownloadManager_SetParamStringValue
 }
 
 #endif
+
+#define RDKSERVICEHUB_SYSCFG_KEY "RDKServiceHubEnabled"
+/**********************************************************************
+
+ APIs for Object:
+
+    Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.RDKServiceHub.Enable
+
+    *  RDKServiceHub_GetParamBoolValue
+    *  RDKServiceHub_SetParamBoolValue
+
+    The value is persisted in syscfg (default false)
+
+**********************************************************************/
+
+BOOL
+RDKServiceHub_GetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL*                       pBool
+    )
+{
+    char buf[6] = { 0 };
+
+    UNREFERENCED_PARAMETER(hInsContext);
+    if (strcmp(ParamName, "Enable") == 0)
+    {
+        *pBool = FALSE;
+
+        if (syscfg_get(NULL, RDKSERVICEHUB_SYSCFG_KEY, buf, sizeof(buf)) == 0 &&
+            strncmp(buf, "true", 4) == 0)
+        {
+            *pBool = TRUE;
+        }
+
+        return TRUE;
+    }
+
+    CcspTraceWarning(("%s: Unsupported parameter '%s'\n", __FUNCTION__, ParamName));
+    return FALSE;
+}
+
+BOOL
+RDKServiceHub_SetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL                        bValue
+    )
+{
+    char buf[6] = { 0 };
+
+    UNREFERENCED_PARAMETER(hInsContext);
+    if (strcmp(ParamName, "Enable") == 0)
+    {
+        char *value = (bValue == TRUE) ? "true" : "false";
+
+        syscfg_get(NULL, RDKSERVICEHUB_SYSCFG_KEY, buf, sizeof(buf));
+
+        if (!strncmp(buf, value, strlen(value)))
+        {
+            return TRUE;
+        }
+
+        if (syscfg_set_commit(NULL, RDKSERVICEHUB_SYSCFG_KEY, value) != 0)
+        {
+            CcspTraceWarning(("%s: syscfg_set failed on %s\n", __FUNCTION__, RDKSERVICEHUB_SYSCFG_KEY));
+            return FALSE;
+        }
+
+        if (bValue == TRUE)
+        {
+            v_secure_system("systemctl start rdk-service-hub.service");
+        }
+        else
+        {
+            v_secure_system("systemctl stop rdk-service-hub.service");
+        }
+
+        return TRUE;
+    }
+
+    CcspTraceWarning(("%s: Unsupported parameter '%s'\n", __FUNCTION__, ParamName));
+    return FALSE;
+}
+
 
 #define DISTRIBUTED_TRACING_SYSCFG_KEY "DistributedTracingEnabled"
 #define DISTRIBUTED_TRACING_FLAG_FILE  "/tmp/rdk_distributed_tracing_enabled"
@@ -24292,7 +24380,7 @@ SecureWebUI_SetParamBoolValue
         else
         {
             v_secure_system("sysevent set dhcp_server-restart");
-#if defined (_XB6_PRODUCT_REQ_) || defined (_CBR_PRODUCT_REQ_)
+#if defined (_XB6_PRODUCT_REQ_)
             v_secure_system("/bin/systemctl restart CcspWebUI.service &");
 #else
             v_secure_system("/bin/sh /etc/webgui.sh &");

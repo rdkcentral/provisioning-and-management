@@ -2389,6 +2389,11 @@ int findLocalPortAvailable()
 /* else FALSE */
 BOOL isProdHardened(void)
 {
+
+#if defined(_SHORTS_FALLBACK_)
+return FALSE;
+}
+#else
     char buildType[6] = {0};
 
     if (CheckAndGetDevicePropertiesEntry(buildType, sizeof(buildType) - 1, "BUILD_TYPE") != 0)
@@ -2398,6 +2403,7 @@ BOOL isProdHardened(void)
 
     return (strcmp(buildType, "prod") == 0) ? TRUE : FALSE;
 }
+#endif
 
 int setXOpsReverseSshArgs(char* pString) {
     char tempCopy[512] = { "\0" };
@@ -2736,7 +2742,7 @@ ANSC_STATUS fillCurrentPartnerId
     {
          /* CID:66248 Array compared against 0*/
          /*CID: 56187 Logically dead code*/
- 	 strncpy(pValue ,buf,strlen(buf));
+         snprintf(pValue, *pulSize, "%s", buf);
          *pulSize = AnscSizeOfString(pValue);
          return ANSC_STATUS_SUCCESS;
     }
