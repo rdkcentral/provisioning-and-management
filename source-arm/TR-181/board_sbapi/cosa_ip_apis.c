@@ -1396,7 +1396,12 @@ int __find_iana_addr_info(char * ifname, PCOSA_DML_IP_V6ADDR p_dml_v6addr, ipv6_
     ipv6_addr_info_t * p_all_ai = NULL;
     int v6addr_num = 0;
     int found = 0;
-
+    /* Fix NULL pointer dereference by validating input parameters */
+    if (!ifname || !p_dml_v6addr || !p_v6_ai)
+    {
+        CcspTraceError(("__find_iana_addr_info: NULL parameter passed\n"));
+        return 0;
+    }
     CosaUtilGetIpv6AddrInfo(ifname, &p_all_ai, &v6addr_num);
 
     if (p_all_ai)
