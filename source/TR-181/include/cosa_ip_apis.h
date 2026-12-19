@@ -1276,5 +1276,15 @@ CosaDmlIpIfGetEntry2
 */
 ANSC_STATUS CosaUpdateIfname(int Index, char *Ifname);
 #endif
+#if defined(FEATURE_RDKB_MULTIWAN)
+/*
+ *  Refresh WAN interface name
+*/
+void
+CosaDmlIpIfRefreshWanIfName
+    (
+        PCOSA_DML_IP_IF_FULL2 pIPInterface
+    );
+#endif
 #endif
 
