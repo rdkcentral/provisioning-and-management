@@ -1862,9 +1862,11 @@ Interface2_SetParamStringValue
                           return FALSE;
                        }
 #if defined(FEATURE_RDKB_CONFIGURABLE_WAN_INTERFACE)
-                       /* LowerLayers Updated from WanManger. Allow only 1st interface.*/
-                       if(pIPInterface->Cfg.InstanceNumber == 1)
+                       /* LowerLayers updated by WanManager. LowerLayers, name and alias are
+                        * stored regardless of WAN state; only the active-upstream update
+                        * and notification depend on the active WAN interface. */
                        {
+                           CHAR current_wan_ifname[64] = {0};
                            rc = STRCPY_S_NOCLOBBER(pIPInterface->Cfg.LowerLayers, sizeof(pIPInterface->Cfg.LowerLayers), pString);
                            if(rc != EOK)
                            {
@@ -1872,8 +1874,18 @@ Interface2_SetParamStringValue
                                return FALSE;
                            }
                            CcspTraceInfo(("%s %d Updating LowerLayers : %s ,InstanceNumber : %lu\n", __FUNCTION__, __LINE__, pIPInterface->Cfg.LowerLayers, pIPInterface->Cfg.InstanceNumber));
-                           /* save update to backup */
-                           CosaUpdateIfname((pIPInterface->Cfg.InstanceNumber - 1),ucEntryNameValue);
+                           if ((commonSyseventGet("current_wan_ifname", current_wan_ifname, sizeof(current_wan_ifname)) == 0) &&
+                               (current_wan_ifname[0] != '\0') &&
+                               (strcmp(current_wan_ifname, ucEntryNameValue) == 0))
+                           {
+                               AnscTraceWarning(("%s: Active WAN matched. LinkName=%s, invoking CosaUpdateIfname()\n", __FUNCTION__, ucEntryNameValue));
+                               /* save update to backup */
+                               CosaUpdateIfname((pIPInterface->Cfg.InstanceNumber - 1),ucEntryNameValue);
+                           }
+                           else
+                           {
+                               AnscTraceInfo(("%s: LinkName=%s is not the active WAN (current_wan_ifname=%s), CosaUpdateIfname() skipped\n", __FUNCTION__, ucEntryNameValue, current_wan_ifname));
+                           }
 
                            rc = strcpy_s(pIPInterface->Info.Name, sizeof(pIPInterface->Info.Name), ucEntryNameValue);
                            if(rc != EOK)
