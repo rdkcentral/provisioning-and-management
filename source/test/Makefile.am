@@ -28,6 +28,15 @@ ACLOCAL_AMFLAGS = -I m4
 
 bin_PROGRAMS = CcspPandMSsp_gtest.bin
 
+# Real cosa_webconfig_api.c for the port forwarding tests. cosaWebconfigApisMock.cpp already
+# defines these two functions for the speedboost tests, so the real ones are renamed.
+noinst_LTLIBRARIES = libcosa_webconfig_real.la
+libcosa_webconfig_real_la_SOURCES = $(top_srcdir)/source/TR-181/middle_layer_src/cosa_webconfig_api.c
+libcosa_webconfig_real_la_CPPFLAGS = $(CcspPandMSsp_gtest_bin_CPPFLAGS) \
+                                     -DNO_WIFI_FEATURE_SUPPORT \
+                                     -Dget_base64_decodedbuffer=real_get_base64_decodedbuffer \
+                                     -Dget_msgpack_unpack_status=real_get_msgpack_unpack_status
+
 CcspPandMSsp_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/gtest \
                                   -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/ccsp \
                                   -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/dbus-1.0 \
@@ -66,6 +75,7 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/webui_webconfig_dml.c \
                                  ${top_srcdir}/custom/comcast/source/TR-181/custom_ml/cosa_deviceinfo_dml_custom.c \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/cosa_routing_dml.c \
+                                 ${top_srcdir}/source/TR-181/middle_layer_src/portmappingdoc.c \
                                  rbus_handler_test.cpp \
                                  cosa_common_util_test.cpp \
                                  speedBoostWebconfigApisGtest.cpp \
@@ -73,6 +83,7 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  webuiWebConfigGtest.cpp \
                                  cosa_deviceinfo_dml_custom_test.cpp \
                                  cosa_routing_dml_test.cpp \
+                                 portForwardingWebconfigGtest.cpp \
                                  mocks/rbushandler_mock.cpp \
                                  mocks/speedboostSchedulerApisMock.cpp \
                                  mocks/speedboostRbusHandlersMock.cpp \
@@ -86,7 +97,8 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
 
 CcspPandMSsp_gtest_bin_LDFLAGS = -lgtest -lgmock -lgcov -lrt
 
-CcspPandMSsp_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
+CcspPandMSsp_gtest_bin_LDADD = libcosa_webconfig_real.la \
+                               $(HOME)/usr/local/lib/libmock_ccsp_common.la \
                                $(HOME)/usr/local/lib/libmock_rbus.la \
                                $(HOME)/usr/local/lib/libmock_sysevent.la \
                                $(HOME)/usr/local/lib/libmock_utopia.la \
@@ -104,3 +116,8 @@ CcspPandMSsp_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
 AM_CFLAGS += -fprofile-arcs -ftest-coverage
 AM_CXXFLAGS += -fprofile-arcs -ftest-coverage
 CcspPandMSsp_gtest_bin_LDFLAGS += --coverage
+
+# Intercept platform calls made by the real cosa_webconfig_api.c (see portForwardingWebconfigGtest.cpp).
+CcspPandMSsp_gtest_bin_LDFLAGS += -Wl,--wrap=system \
+                                  -Wl,--wrap=initMultiCompMaster \
+                                  -Wl,--wrap=syscfg_set_ns
