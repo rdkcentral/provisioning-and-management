@@ -54,10 +54,15 @@ static PortForwardingPlatformMock *g_portForwardingPlatformMock = nullptr;
 // Never execute firewall or hotspot commands on the host running the tests.
 extern "C" int __real_system(const char *command);
 
+// Lets other suites (e.g. lanIpWebconfigGtest.cpp) capture system() calls through the same wrap.
+int (*g_systemHook)(const char *) = nullptr;
+
 // The link-time wraps apply to the whole binary, so other suites fall through to the real system()
 // call; initMultiCompMaster has no definition in the test libraries, so it is a no-op there.
 extern "C" int __wrap_system(const char *command)
 {
+    if (g_systemHook)
+        return g_systemHook(command);
     if (!g_portForwardingPlatformMock)
         return __real_system(command);
     return g_portForwardingPlatformMock->runCommand(command);

@@ -76,6 +76,7 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  ${top_srcdir}/custom/comcast/source/TR-181/custom_ml/cosa_deviceinfo_dml_custom.c \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/cosa_routing_dml.c \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/portmappingdoc.c \
+                                 ${top_srcdir}/source-arm/TR-181/board_sbapi/cosa_dhcpv4_webconfig_apis.c \
                                  rbus_handler_test.cpp \
                                  cosa_common_util_test.cpp \
                                  speedBoostWebconfigApisGtest.cpp \
@@ -84,6 +85,7 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  cosa_deviceinfo_dml_custom_test.cpp \
                                  cosa_routing_dml_test.cpp \
                                  portForwardingWebconfigGtest.cpp \
+                                 lanIpWebconfigGtest.cpp \
                                  mocks/rbushandler_mock.cpp \
                                  mocks/speedboostSchedulerApisMock.cpp \
                                  mocks/speedboostRbusHandlersMock.cpp \
