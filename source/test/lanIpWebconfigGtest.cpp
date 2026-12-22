@@ -28,6 +28,10 @@ extern "C" {
 #include "webconfig_framework.h"
 #include "lan_webconfig_param.h"
 
+#ifndef EMPTY_BLOB
+#define EMPTY_BLOB 199
+#endif
+
 // Same layout as Dhcpv4_Cache_t in cosa_dhcpv4_webconfig_apis.h.
 typedef struct Dhcpv4Cache {
     char cmd[32];
@@ -789,7 +793,7 @@ ANSC_STATUS CosaDmlLanMngm_GetEntryByIndex(ULONG, void *)
     return g_sync.lanStatus;
 }
 
-ANSC_STATUS CosaDmlDhcpsGetPool(ANSC_HANDLE, ULONG, void *)
+ANSC_STATUS CosaDmlDhcpsGetPool(ANSC_HANDLE, ULONG, PCOSA_DML_DHCPS_POOL_FULL)
 {
     return g_sync.poolStatus;
 }
@@ -804,7 +808,7 @@ ULONG CosaDmlDhcpsGetNumberOfSaddr(ANSC_HANDLE, ULONG)
     return 0;
 }
 
-ANSC_STATUS CosaDmlDhcpsGetSaddr(ANSC_HANDLE, ULONG, ULONG, void *)
+ANSC_STATUS CosaDmlDhcpsGetSaddr(ANSC_HANDLE, ULONG, ULONG, PCOSA_DML_DHCPS_SADDR)
 {
     return ANSC_STATUS_SUCCESS;
 }
