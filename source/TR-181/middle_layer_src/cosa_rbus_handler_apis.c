@@ -717,7 +717,18 @@ rbusError_t RRD_SetStringHandler(rbusHandle_t handle, rbusProperty_t property, r
         }
 
 #if defined (TP_ENABLED)
-        rdk_otlp_start_distributed_trace(propertyName, "set");
+        // ===== W3C TRACE CONTEXT SAMPLING CONTROL DEMONSTRATION =====
+        // Option 1: ENABLE SAMPLING (default, sampled=true)
+        // This creates a span and sends to collector
+        rdk_otlp_start_distributed_trace_with_sampling(propertyName, "set", true);
+        
+        // Option 2: DISABLE SAMPLING (sampled=false)
+        // Uncomment below to skip span creation but forward traceparent for downstream propagation
+        // rdk_otlp_start_distributed_trace_with_sampling(propertyName, "set", false);
+        
+        // For backward compatibility, the original API still works (always sampled=true):
+        // rdk_otlp_start_distributed_trace(propertyName, "set");
+        
 		const char *traceparent = rdk_otlp_get_current_traceparent();
         if (traceparent != NULL)
         {
