@@ -17,9 +17,11 @@
 #include "pandmssp_mock.h"
 #include <memory>
 #include <limits>
+#include <cerrno>
 
 extern "C" {
 #include "cosa_webconfig_api.h"
+int process_portmappingdoc(portmappingdoc_t *document, int count, ...);
 int CheckIfIpIsValid(char *ipAddress);
 int CheckIfPortsAreValid(char *port, char *port_end_range);
 // Renamed in Makefile.am because cosaWebconfigApisMock.cpp already defines the originals.
@@ -35,6 +37,7 @@ extern base64Mock *g_base64Mock;
 extern msgpackMock *g_msgpackMock;
 extern webconfigFwMock *g_webconfigFwMock;
 extern parodusInterfaceMock *g_parodusInterfaceMock;
+extern helpersMock *g_helpersMock;
 
 // Newer syscfg headers inline syscfg_set() into syscfg_set_ns(), which the mock library lacks.
 extern "C" int __wrap_syscfg_set_ns(const char *ns, const char *name, const char *value)
@@ -530,5 +533,137 @@ INSTANTIATE_TEST_SUITE_P(UnpackResults, WebconfigUnpackTest, Values(
     MSGPACK_UNPACK_SUCCESS, MSGPACK_UNPACK_EXTRA_BYTES, MSGPACK_UNPACK_CONTINUE,
     MSGPACK_UNPACK_PARSE_ERROR, MSGPACK_UNPACK_NOMEM_ERROR
 ));
+
+using PortMappingDocPtr = std::unique_ptr<portmappingdoc_t, decltype(&portmappingdoc_destroy)>;
+
+msgpack_object portMappingString(const char *text)
+{
+    msgpack_object object{};
+    object.type = MSGPACK_OBJECT_STR;
+    object.via.str.ptr = text;
+    object.via.str.size = strlen(text);
+    return object;
+}
+
+class PortMappingDocTest : public PandMSSPTestFixture {
+protected:
+    msgpack_object_kv fields[9]{};
+    msgpack_object rule{};
+    msgpack_object rules{};
+    msgpack_object subdoc = portMappingString("portforwarding");
+    msgpack_object version{};
+    msgpack_object transaction{};
+    PortMappingDocPtr parsed{
+        static_cast<portmappingdoc_t *>(calloc(1, sizeof(portmappingdoc_t))),
+        &portmappingdoc_destroy};
+
+    void SetUp() override
+    {
+        ASSERT_NE(nullptr, parsed);
+        const char *keys[] = {
+            "IgnoredField", "InternalClient", "Protocol", "Description",
+            "Enable", "ExternalPortEndRange", "ExternalPort"
+        };
+        const char *values[] = {
+            "ignored", "192.168.1.10", "TCP", "test-rule", "1", "8081", "8080"
+        };
+        // Non-string keys and values must not be interpreted as rule fields.
+        fields[0].key.type = MSGPACK_OBJECT_NIL;
+        fields[1].key = portMappingString("ExternalPort");
+        fields[1].val.type = MSGPACK_OBJECT_NIL;
+        for (size_t i = 0; i < 7; ++i) {
+            fields[i + 2].key = portMappingString(keys[i]);
+            fields[i + 2].val = portMappingString(values[i]);
+        }
+        rule.type = MSGPACK_OBJECT_MAP;
+        rule.via.map.ptr = fields;
+        rule.via.map.size = 9;
+        rules.type = MSGPACK_OBJECT_ARRAY;
+        rules.via.array.ptr = &rule;
+        rules.via.array.size = 1;
+        version.type = MSGPACK_OBJECT_POSITIVE_INTEGER;
+        version.via.u64 = 123;
+        transaction.type = MSGPACK_OBJECT_POSITIVE_INTEGER;
+        transaction.via.u64 = 456;
+    }
+
+    int parse()
+    {
+        return process_portmappingdoc(parsed.get(), 4, &rules, &subdoc, &version, &transaction);
+    }
+};
+
+TEST_F(PortMappingDocTest, ConvertDelegatesToHelperAndReturnsDocument)
+{
+    const char buffer[] = "encoded-document";
+    EXPECT_CALL(*g_helpersMock, helper_convert(
+        buffer, sizeof(buffer), sizeof(portmappingdoc_t), StrEq("portforwarding"),
+        MSGPACK_OBJECT_ARRAY, true, NotNull(), NotNull()))
+        .WillOnce(Return(parsed.get()));
+
+    EXPECT_EQ(parsed.get(), portmappingdoc_convert(buffer, sizeof(buffer)));
+}
+
+TEST_F(PortMappingDocTest, ConvertPropagatesHelperFailure)
+{
+    const char buffer[] = "invalid-document";
+    EXPECT_CALL(*g_helpersMock, helper_convert(
+        buffer, sizeof(buffer), sizeof(portmappingdoc_t), StrEq("portforwarding"),
+        MSGPACK_OBJECT_ARRAY, true, NotNull(), NotNull()))
+        .WillOnce(Return(nullptr));
+
+    EXPECT_EQ(nullptr, portmappingdoc_convert(buffer, sizeof(buffer)));
+}
+
+TEST_F(PortMappingDocTest, ParsesRuleFieldsAndDocumentMetadata)
+{
+    ASSERT_EQ(0, parse());
+    ASSERT_EQ(1u, parsed->entries_count);
+    ASSERT_NE(nullptr, parsed->entries);
+    EXPECT_STREQ("portforwarding", parsed->subdoc_name);
+    EXPECT_EQ(123u, parsed->version);
+    EXPECT_EQ(456u, parsed->transaction_id);
+    const portdoc_t &entry = parsed->entries[0];
+    EXPECT_STREQ("8081", entry.external_port_end_range);
+    EXPECT_STREQ("8080", entry.external_port);
+    EXPECT_STREQ("192.168.1.10", entry.internal_client);
+    EXPECT_STREQ("TCP", entry.protocol);
+    EXPECT_STREQ("test-rule", entry.description);
+    EXPECT_STREQ("1", entry.enable);
+}
+
+TEST_F(PortMappingDocTest, RejectsRuleWithMissingExternalPort)
+{
+    fields[8].key = portMappingString("UnknownField");
+    EXPECT_EQ(-1, parse());
+    ASSERT_NE(nullptr, parsed->entries);
+    EXPECT_EQ(nullptr, parsed->entries[0].external_port);
+}
+
+TEST_F(PortMappingDocTest, RejectsNonMapEntryAfterParsedRule)
+{
+    msgpack_object entries[] = {rule, {}};
+    entries[1].type = MSGPACK_OBJECT_NIL;
+    rules.via.array.ptr = entries;
+    rules.via.array.size = 2;
+
+    const int result = parse();
+    const int parseError = errno;
+    EXPECT_EQ(-1, result);
+    ASSERT_EQ(2u, parsed->entries_count);
+    ASSERT_NE(nullptr, parsed->entries);
+    EXPECT_STREQ("8080", parsed->entries[0].external_port);
+    EXPECT_EQ(nullptr, parsed->entries[1].external_port);
+    EXPECT_STREQ("Invalid 'value' array.", portmappingdoc_strerror(parseError));
+}
+
+TEST(PortMappingDocErrorsTest, ReportsKnownAndUnknownErrors)
+{
+    EXPECT_STREQ("No errors.", portmappingdoc_strerror(HELPERS_OK));
+    EXPECT_STREQ("Out of memory.", portmappingdoc_strerror(HELPERS_OUT_OF_MEMORY));
+    EXPECT_STREQ("Invalid first element.", portmappingdoc_strerror(HELPERS_INVALID_FIRST_ELEMENT));
+    EXPECT_STREQ("Unknown error.", portmappingdoc_strerror(-1));
+    portmappingdoc_destroy(nullptr);
+}
 
 } // namespace
