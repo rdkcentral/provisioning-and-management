@@ -5247,6 +5247,11 @@ RfcJsonInit
     char* data = NULL;
     int len ;
 
+    if (jsonFileName == NULL)
+    {
+        return ANSC_STATUS_FAILURE;
+    }
+
     if (access(jsonFileName, F_OK) != 0)
     {
         return ANSC_STATUS_FAILURE;
