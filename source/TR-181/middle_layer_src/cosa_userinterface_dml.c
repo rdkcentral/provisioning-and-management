@@ -71,6 +71,7 @@
 #include "safec_lib_common.h"
 #include "syscfg/syscfg.h"
 #include "cosa_x_cisco_com_devicecontrol_apis.h"
+#include "dml_tr181_custom_cfg.h"
 
 
 /***********************************************************************
@@ -823,13 +824,18 @@ RemoteAccess_SetParamBoolValue
         if(bValue == true)
         {
            char mgmt_wan_httpport[16] = {0};
-#if defined(CONFIG_CCSP_WAN_MGMT_ACCESS)
+           int httpport = 0;
+           /* Resolve the HTTP port the same way LoadWebServConf() does */
+#if defined(CONFIG_CCSP_WAN_MGMT_PORT)
            syscfg_get(NULL, "mgmt_wan_httpport_ert" , mgmt_wan_httpport, sizeof(mgmt_wan_httpport));
-#else
-           syscfg_get(NULL, "mgmt_wan_httpport" , mgmt_wan_httpport, sizeof(mgmt_wan_httpport));
 #endif
+           if (mgmt_wan_httpport[0] == '\0')
+           {
+              syscfg_get(NULL, "mgmt_wan_httpport" , mgmt_wan_httpport, sizeof(mgmt_wan_httpport));
+           }
+           httpport = atoi(mgmt_wan_httpport);
            //check if the http port is overlap with PT or PF ports
-           if (IsPortOverlapWithPFPorts(atoi(mgmt_wan_httpport)) || IsPortOverlapWithPTPorts(atoi(mgmt_wan_httpport)))
+           if ((httpport > 0) && (IsPortOverlapWithPFPorts(httpport) || IsPortOverlapWithPTPorts(httpport)))
            {
               CcspTraceNotice(("RA_HTTP_split: http port=%s overlaps with PF or PT port \n",mgmt_wan_httpport));
               return FALSE;
