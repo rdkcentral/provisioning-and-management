@@ -356,7 +356,13 @@ ssp_PnmMbi_MessageBusEngage
     }
 
     /* Wait for PSM */
-    waitConditionReady(bus_handle, PsmName, CCSP_DBUS_PATH_PSM, component_id);
+    if(!waitConditionReady(bus_handle, PsmName, CCSP_DBUS_PATH_PSM, component_id)) {
+        CcspTraceWarning(("%s: PSM not ready after first attempt, retrying once\n",__FUNCTION__));
+        if (!waitConditionReady(bus_handle, PsmName, CCSP_DBUS_PATH_PSM, component_id))
+        {
+            CcspTraceWarning(("%s: PSM still not ready after retry, continuing startup\n",__FUNCTION__));
+        }
+    }
 
     CcspTraceInfo(("!!! Connected to message bus... bus_handle: 0x%8p !!!\n", bus_handle));
 
