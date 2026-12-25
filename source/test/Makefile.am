@@ -73,6 +73,8 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  webuiWebConfigGtest.cpp \
                                  cosa_deviceinfo_dml_custom_test.cpp \
                                  cosa_routing_dml_test.cpp \
+				 wan_failover_log_test.cpp \
+                                 mocks/systemCallMock.cpp \
                                  mocks/rbushandler_mock.cpp \
                                  mocks/speedboostSchedulerApisMock.cpp \
                                  mocks/speedboostRbusHandlersMock.cpp \
