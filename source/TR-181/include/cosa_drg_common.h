@@ -120,6 +120,15 @@ int commonSyseventGet(char* key, char* value, int valLen);
 int commonSyseventClose();
 
 #define CCSP_COMMON_FIFO "/tmp/ccsp_common_fifo"
+#if defined(FEATURE_RDKB_MULTIWAN)
+#define SYSEVENT_CURRENT_WAN_IFNAME "current_wan_ifname"
+#define BUFLEN_32                       32
+#define BUFLEN_64                       64
+#define BUFLEN_128                      128
+
+/* wanInterface must be at least BUFLEN_32 bytes */
+void PandM_GetWanInterface(char *wanInterface);
+#endif
 
 #endif
 #endif

@@ -3842,6 +3842,10 @@ BOOL CosaDmlNatChkPortMappingIPV6Address(char* address)
     int i;
     ipv6_addr_info_t * p_v6addr = NULL;
     int  v6addr_num = 0;
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char wanInterface[BUFLEN_32] = {'\0'};
+    PandM_GetWanInterface(wanInterface);
+#endif
 	
     if(*address == 'x'){
 		return TRUE; /*ipv6 not set, default is 'x'*/
@@ -3853,7 +3857,11 @@ BOOL CosaDmlNatChkPortMappingIPV6Address(char* address)
 	}	
 
     /* cannot set wan IPv6 address */
+#if defined(FEATURE_RDKB_MULTIWAN)
+    CosaUtilGetIpv6AddrInfo(wanInterface, &p_v6addr, &v6addr_num);
+#else
     CosaUtilGetIpv6AddrInfo("erouter0", &p_v6addr, &v6addr_num);
+#endif
     for(i = 0; i < v6addr_num; i++ )
     {
         if(p_v6addr[i].scope == IPV6_ADDR_SCOPE_GLOBAL)

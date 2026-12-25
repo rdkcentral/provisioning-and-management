@@ -570,10 +570,11 @@ CosaDmlNeighdiscIfBERemove
 COSA_DML_NEIGHDISC_IF_FULL g_neighdisc_interface;
 static BOOLEAN g_neighdisc_enabled = TRUE ;
 
-
+#if !defined(FEATURE_RDKB_MULTIWAN)
 #define RetransTimer_SYSCTL_FILE "/proc/sys/net/ipv6/neigh/"COSA_DML_NEIGHDISC_IFNAME"/retrans_time_ms"
 #define RtrSolicitationInterval_SYSCTL_FILE "/proc/sys/net/ipv6/conf/"COSA_DML_NEIGHDISC_IFNAME"/router_solicitation_interval"
 #define MaxRtrSolicitations_SYSCTL_FILE "/proc/sys/net/ipv6/conf/"COSA_DML_NEIGHDISC_IFNAME"/router_solicitations"
+#endif
 
 /*
  *  Neighdisc Interface
@@ -715,10 +716,24 @@ CosaDmlNeighdiscIfGetNumberOfEntries
 
 static int _apply_kernel_params(COSA_DML_NEIGHDISC_IF_CFG * pCfg)
 {
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char sysctl_file[BUFLEN_128];
+    char wanInterface[BUFLEN_32] = {'\0'};
+    PandM_GetWanInterface(wanInterface);
+    snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/neigh/%s/retrans_time_ms", wanInterface);
+    _write_sysctl_file(sysctl_file, pCfg->RetransTimer);
+
+    snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/router_solicitation_interval", wanInterface);
+    _write_sysctl_file(sysctl_file, (pCfg->RtrSolicitationInterval / 1000 ? pCfg->RtrSolicitationInterval / 1000 : 1));
+
+    snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/router_solicitations", wanInterface);
+    _write_sysctl_file(sysctl_file, pCfg->MaxRtrSolicitations);
+#else
     _write_sysctl_file(RetransTimer_SYSCTL_FILE, pCfg->RetransTimer);
     _write_sysctl_file(RtrSolicitationInterval_SYSCTL_FILE, 
                        (pCfg->RtrSolicitationInterval/1000 ? pCfg->RtrSolicitationInterval/1000:1));
     _write_sysctl_file(MaxRtrSolicitations_SYSCTL_FILE, pCfg->MaxRtrSolicitations);
+#endif
 
     return 0;
 }
@@ -736,8 +751,14 @@ CosaDmlNeighdiscIfGetEntry
     int  need_write = 0;
     errno_t safec_rc = -1;
 
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char wanInterface[BUFLEN_32] = {'\0'};
+#endif
     UNREFERENCED_PARAMETER(hContext);
     UNREFERENCED_PARAMETER(ulIndex);
+#if defined(FEATURE_RDKB_MULTIWAN)
+    PandM_GetWanInterface(wanInterface);
+#endif
 
     if (!Utopia_Init(&utctx))
         return ANSC_STATUS_FAILURE;
@@ -788,7 +809,11 @@ CosaDmlNeighdiscIfGetEntry
     if (!out[0])
     {
         need_write = 1;
+#if defined(FEATURE_RDKB_MULTIWAN)
+        safec_rc = strcpy_s(out, sizeof(out), wanInterface);
+#else
         safec_rc = strcpy_s(out, sizeof(out), "erouter0");
+#endif
         if(safec_rc != EOK)
         {
            ERR_CHK(safec_rc);
@@ -991,6 +1016,11 @@ CosaDmlNeighdiscIfSetCfg
     UtopiaContext utctx = {0};
     char out[256] = {0};
     errno_t safec_rc = -1;
+#if defined(FEATURE_RDKB_MULTIWAN)
+    char sysctl_file[BUFLEN_128];
+    char wanInterface[BUFLEN_32] = {'\0'};
+    PandM_GetWanInterface(wanInterface);
+#endif
 
     if ( g_neighdisc_interface.Cfg.InstanceNumber != pCfg->InstanceNumber )
         return ANSC_STATUS_CANT_FIND;   
@@ -1025,7 +1055,12 @@ CosaDmlNeighdiscIfSetCfg
         Utopia_RawSet(&utctx,NULL,SYSCFG_FORMAT_NEIGHDISC_IF"_RetransTimer",out);        
 
         /*this is so called backend implementation*/
+#if defined(FEATURE_RDKB_MULTIWAN)
+        snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/neigh/%s/retrans_time_ms", wanInterface);
+        _write_sysctl_file(sysctl_file, pCfg->RetransTimer);
+#else
         _write_sysctl_file(RetransTimer_SYSCTL_FILE, pCfg->RetransTimer);
+#endif
     }
 
     if (pCfg->RtrSolicitationInterval != g_neighdisc_interface.Cfg.RtrSolicitationInterval)
@@ -1039,8 +1074,14 @@ CosaDmlNeighdiscIfSetCfg
 
         /*this is so called backend implementation*/
         /*RtrSolicitationInterval is in the unit of millisecond, but kernel wants seconds.*/
+#if defined(FEATURE_RDKB_MULTIWAN)
+        snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/router_solicitation_interval", wanInterface);
+        _write_sysctl_file(sysctl_file, (pCfg->RtrSolicitationInterval/1000 ? pCfg->RtrSolicitationInterval/1000:1));
+#else
         _write_sysctl_file(RtrSolicitationInterval_SYSCTL_FILE, 
                            (pCfg->RtrSolicitationInterval/1000 ? pCfg->RtrSolicitationInterval/1000:1));
+#endif
+
     }
 
     if (pCfg->MaxRtrSolicitations != g_neighdisc_interface.Cfg.MaxRtrSolicitations)
@@ -1053,7 +1094,12 @@ CosaDmlNeighdiscIfSetCfg
         Utopia_RawSet(&utctx,NULL,SYSCFG_FORMAT_NEIGHDISC_IF"_MaxRtrSolicitations",out);        
 
         /*this is so called backend implementation*/
+#if defined(FEATURE_RDKB_MULTIWAN)
+	snprintf(sysctl_file, sizeof(sysctl_file), "/proc/sys/net/ipv6/conf/%s/router_solicitations", wanInterface);
+	 _write_sysctl_file(sysctl_file, pCfg->MaxRtrSolicitations);
+#else
         _write_sysctl_file(MaxRtrSolicitations_SYSCTL_FILE, pCfg->MaxRtrSolicitations);
+#endif
     }
 
     Utopia_Free(&utctx,1);                    
