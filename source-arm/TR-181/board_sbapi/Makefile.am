@@ -68,6 +68,7 @@ libCcspPandM_board_sbapi_la_SOURCES = \
     cosa_x_cisco_com_rlog_apis.c \
     cosa_x_cisco_com_security_apis.c \
     cosa_x_comcast_com_parentalcontrol_apis.c \
+    cosa_repurposed_vap_apis.c \
     dmz_wan_doc.c \
     helpers.c \
     lan_webconfig_param.c \
