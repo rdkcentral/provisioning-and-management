@@ -54,7 +54,8 @@ CcspPandMSsp_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)/gtest
                                   -DRDKB_EXTENDER_ENABLED \
                                   -DFEATURE_SUPPORT_SPEED_BOOST \
                                   -DWAN_FAILOVER_SUPPORTED \
-                                  -DCONFIG_INTERNET2P0 
+                                  -DCONFIG_INTERNET2P0 \
+                                  -DDNS_FAILOVER_SUPPORT
 
 CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  $(top_srcdir)/source-arm/TR-181/board_sbapi/cosa_common_util.c \
@@ -66,6 +67,8 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/webui_webconfig_dml.c \
                                  ${top_srcdir}/custom/comcast/source/TR-181/custom_ml/cosa_deviceinfo_dml_custom.c \
                                  ${top_srcdir}/source/TR-181/middle_layer_src/cosa_routing_dml.c \
+                                 ${top_srcdir}/source/TR-181/middle_layer_src/cosa_x_rdk_dns_failover_apis.c \
+                                 ${top_srcdir}/source/TR-181/middle_layer_src/cosa_x_rdk_dns_failover_dml.c \
                                  rbus_handler_test.cpp \
                                  cosa_common_util_test.cpp \
                                  speedBoostWebconfigApisGtest.cpp \
@@ -73,6 +76,7 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  webuiWebConfigGtest.cpp \
                                  cosa_deviceinfo_dml_custom_test.cpp \
                                  cosa_routing_dml_test.cpp \
+                                 cosa_x_rdk_dns_failover_test.cpp \
                                  mocks/rbushandler_mock.cpp \
                                  mocks/speedboostSchedulerApisMock.cpp \
                                  mocks/speedboostRbusHandlersMock.cpp \
@@ -85,6 +89,8 @@ CcspPandMSsp_gtest_bin_SOURCES = pandmssp_mock.cpp \
                                  gtest_main.cpp 
 
 CcspPandMSsp_gtest_bin_LDFLAGS = -lgtest -lgmock -lgcov -lrt
+# DNS failover tests redirect /nvram and /tmp status/pid file access to a scratch dir
+CcspPandMSsp_gtest_bin_LDFLAGS += -Wl,--wrap=fopen -Wl,--wrap=rename -Wl,--wrap=unlink -Wl,--wrap=open
 
 CcspPandMSsp_gtest_bin_LDADD = $(HOME)/usr/local/lib/libmock_ccsp_common.la \
                                $(HOME)/usr/local/lib/libmock_rbus.la \
