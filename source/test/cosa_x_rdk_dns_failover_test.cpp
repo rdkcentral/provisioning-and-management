@@ -21,7 +21,6 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <gcov.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -34,6 +33,7 @@
 
 extern "C"
 {
+    #include <gcov.h>
     #include "cosa_x_rdk_dns_failover_dml.h"
     #include "cosa_x_rdk_dns_failover_apis.h"
 
