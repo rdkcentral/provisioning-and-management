@@ -21,6 +21,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <gcov.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -315,6 +316,7 @@ static int FinishFreshLoadChild(int result)
     CleanScratchFiles();
     if (!g_dnsfoScratchDir.empty())
         rmdir(g_dnsfoScratchDir.c_str());
+    __gcov_dump();
     return result;
 }
 
@@ -322,9 +324,11 @@ class DNSFailoverTest : public PandMSSPTestFixture
 {
 protected:
     struct sigaction oldAction;
+    bool signalHandlerSaved = false;
 
     void SetUp() override
     {
+        signalHandlerSaved = false;
         ASSERT_FALSE(g_dnsfoScratchDir.empty())
             << "mkdtemp failed: " << strerror(CreateScratchDirectoryErrno);
         PandMSSPTestFixture::SetUp();
@@ -342,13 +346,16 @@ protected:
         struct sigaction sa;
         memset(&sa, 0, sizeof(sa));
         sa.sa_handler = Sigusr1Handler;
-        sigaction(SIGUSR1, &sa, &oldAction);
+        ASSERT_EQ(sigaction(SIGUSR1, &sa, &oldAction), 0)
+            << "sigaction failed: " << strerror(errno);
+        signalHandlerSaved = true;
         g_sigusr1Count = 0;
     }
 
     void TearDown() override
     {
-        sigaction(SIGUSR1, &oldAction, NULL);
+        if (signalHandlerSaved)
+            sigaction(SIGUSR1, &oldAction, NULL);
         g_failFopenPath.clear();
         g_failRenamePath.clear();
         g_failOpenDir = false;
