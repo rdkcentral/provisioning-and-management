@@ -24,6 +24,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -57,11 +58,46 @@ extern SecureWrapperMock*  g_securewrapperMock;
  * The module under test uses hardcoded /nvram and /tmp paths. The wrappers below send
  * only those DNS failover paths to a scratch directory; every other path is untouched.
  */
-#define DNSFO_SCRATCH_DIR   "/tmp/dnsfo_ut"
-#define DNSFO_CONF          DNSFO_SCRATCH_DIR "/dns_failover.conf"
-#define DNSFO_CONF_TMP      DNSFO_SCRATCH_DIR "/dns_failover.conf.tmp"
-#define DNSFO_PID           DNSFO_SCRATCH_DIR "/dns_failover_manager.pid"
-#define DNSFO_STATUS        DNSFO_SCRATCH_DIR "/dns_failover_status.txt"
+static int CreateScratchDirectoryErrno = 0;
+
+static std::string CreateScratchDirectory()
+{
+    char path[] = "/tmp/dnsfo_ut_XXXXXX";
+    char* created = mkdtemp(path);
+    if (!created)
+    {
+        CreateScratchDirectoryErrno = errno;
+        return "";
+    }
+    return created;
+}
+
+static const std::string g_dnsfoScratchDir = CreateScratchDirectory();
+static const std::string g_dnsfoConf =
+    g_dnsfoScratchDir.empty() ? "" : g_dnsfoScratchDir + "/dns_failover.conf";
+static const std::string g_dnsfoConfTmp =
+    g_dnsfoScratchDir.empty() ? "" : g_dnsfoScratchDir + "/dns_failover.conf.tmp";
+static const std::string g_dnsfoPid =
+    g_dnsfoScratchDir.empty() ? "" : g_dnsfoScratchDir + "/dns_failover_manager.pid";
+static const std::string g_dnsfoStatus =
+    g_dnsfoScratchDir.empty() ? "" : g_dnsfoScratchDir + "/dns_failover_status.txt";
+
+#define DNSFO_SCRATCH_DIR g_dnsfoScratchDir.c_str()
+#define DNSFO_CONF        g_dnsfoConf.c_str()
+#define DNSFO_CONF_TMP    g_dnsfoConfTmp.c_str()
+#define DNSFO_PID         g_dnsfoPid.c_str()
+#define DNSFO_STATUS      g_dnsfoStatus.c_str()
+
+struct ScratchDirectoryCleanup
+{
+    ~ScratchDirectoryCleanup()
+    {
+        if (!g_dnsfoScratchDir.empty())
+            rmdir(g_dnsfoScratchDir.c_str());
+    }
+};
+
+static ScratchDirectoryCleanup g_scratchDirectoryCleanup;
 
 static std::string g_failFopenPath;
 static int         g_failFopenErrno = 0;
@@ -174,10 +210,21 @@ static errno_t RealStrcpyS(char* dest, rsize_t max, const char* src, size_t)
 
 static void WriteTextFile(const char* path, const std::string& content)
 {
-    FILE* f = fopen(path, "w");
-    ASSERT_NE(f, nullptr);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+    ASSERT_GE(fd, 0) << "open failed for " << path << ": " << strerror(errno);
+
+    FILE* f = fdopen(fd, "w");
+    if (!f)
+    {
+        const int savedErrno = errno;
+        close(fd);
+        errno = savedErrno;
+        FAIL() << "fdopen failed for " << path << ": " << strerror(errno);
+        return;
+    }
+
     EXPECT_EQ(fwrite(content.data(), 1, content.size(), f), content.size());
-    fclose(f);
+    EXPECT_EQ(fclose(f), 0);
 }
 
 static std::string ReadTextFile(const char* path)
@@ -253,6 +300,24 @@ static volatile sig_atomic_t g_sigusr1Count = 0;
 static void Sigusr1Handler(int) { g_sigusr1Count++; }
 static int SigusrCount() { return (int)g_sigusr1Count; }
 
+static void CleanScratchFiles()
+{
+    if (g_dnsfoScratchDir.empty())
+        return;
+    unlink(DNSFO_CONF);
+    unlink(DNSFO_CONF_TMP);
+    unlink(DNSFO_PID);
+    unlink(DNSFO_STATUS);
+}
+
+static int FinishFreshLoadChild(int result)
+{
+    CleanScratchFiles();
+    if (!g_dnsfoScratchDir.empty())
+        rmdir(g_dnsfoScratchDir.c_str());
+    return result;
+}
+
 class DNSFailoverTest : public PandMSSPTestFixture
 {
 protected:
@@ -260,8 +325,9 @@ protected:
 
     void SetUp() override
     {
+        ASSERT_FALSE(g_dnsfoScratchDir.empty())
+            << "mkdtemp failed: " << strerror(CreateScratchDirectoryErrno);
         PandMSSPTestFixture::SetUp();
-        mkdir(DNSFO_SCRATCH_DIR, 0755);
         CleanFiles();
         g_failFopenPath.clear();
         g_failFopenErrno = 0;
@@ -292,18 +358,19 @@ protected:
 
     void CleanFiles()
     {
-        unlink(DNSFO_CONF);
-        unlink(DNSFO_CONF_TMP);
-        unlink(DNSFO_PID);
-        unlink(DNSFO_STATUS);
+        CleanScratchFiles();
     }
 };
 
 /*
- * EnsureLoaded only does its first load once per process (its loaded flag is private),
- * so this test is defined first in the suite and checks the load from the config file.
+ * The cases below each need a brand new "first load", so every one runs in a fresh copy of
+ * the test binary (gtest "threadsafe" death test style re-executes it), where the private
+ * loaded flag is still FALSE. The child exits 0 when all checks pass.
  */
-TEST_F(DNSFailoverTest, EnsureLoaded_FirstLoad_UsesOverrideFile)
+#define CHILD_CHECK(cond) \
+    do { if (!(cond)) { fprintf(stderr, "CHILD_CHECK failed: %s (line %d)\n", #cond, __LINE__); return FinishFreshLoadChild(1); } } while (0)
+
+static int ChildFirstLoadOverrideFile()
 {
     WriteTextFile(DNSFO_CONF,
         "Enable=0\n"
@@ -319,23 +386,18 @@ TEST_F(DNSFailoverTest, EnsureLoaded_FirstLoad_UsesOverrideFile)
         "RecoveryMax=60000\n"
         "RecoverySuccessThreshold=2\n"
         "ResolverReload=5000\n");
+    ClearTelemetry();
 
     ULONG value = 0;
-    EXPECT_TRUE(DNSFailover_GetParamUlongValue(NULL, (char*)"ReplyDeadline", &value));
-    EXPECT_EQ(value, 3000UL);
-    EXPECT_EQ(DNSFailover_GetActiveConfig()->Enable, 0UL);
-    EXPECT_STREQ(DNSFailover_GetActiveConfig()->ResolverSource, "/tmp/custom_resolv.conf");
-    EXPECT_STREQ(g_t2EventSMarker, DNS_FAILOVER_T2_DISABLED);
-    EXPECT_STREQ(g_t2EventSValue, "override");
+    CHILD_CHECK(DNSFailover_GetParamUlongValue(NULL, (char*)"ReplyDeadline", &value));
+    CHILD_CHECK(value == 3000UL);
+    CHILD_CHECK(DNSFailover_GetActiveConfig()->Enable == 0UL);
+    CHILD_CHECK(strcmp(DNSFailover_GetActiveConfig()->ResolverSource,
+                       "/tmp/custom_resolv.conf") == 0);
+    CHILD_CHECK(strcmp(g_t2EventSMarker, DNS_FAILOVER_T2_DISABLED) == 0);
+    CHILD_CHECK(strcmp(g_t2EventSValue, "override") == 0);
+    return FinishFreshLoadChild(0);
 }
-
-/*
- * The cases below each need a brand new "first load", so every one runs in a fresh copy of
- * the test binary (gtest "threadsafe" death test style re-executes it), where the private
- * loaded flag is still FALSE. The child exits 0 when all checks pass.
- */
-#define CHILD_CHECK(cond) \
-    do { if (!(cond)) { fprintf(stderr, "CHILD_CHECK failed: %s (line %d)\n", #cond, __LINE__); return 1; } } while (0)
 
 static int ChildFirstLoadNoFile()
 {
@@ -352,7 +414,7 @@ static int ChildFirstLoadNoFile()
     CHILD_CHECK(g_t2EventSCount == 1);
     CHILD_CHECK(strcmp(g_t2EventSMarker, DNS_FAILOVER_T2_ENABLED) == 0);
     CHILD_CHECK(strcmp(g_t2EventSValue, "default") == 0);
-    return 0;
+    return FinishFreshLoadChild(0);
 }
 
 static int ChildFirstLoadUnparsableFile()
@@ -370,7 +432,7 @@ static int ChildFirstLoadUnparsableFile()
     CHILD_CHECK(g_t2EventSCount == 2);
     CHILD_CHECK(strcmp(g_t2EventSMarker, DNS_FAILOVER_T2_ENABLED) == 0);
     CHILD_CHECK(strcmp(g_t2EventSValue, "default") == 0);
-    return 0;
+    return FinishFreshLoadChild(0);
 }
 
 static int ChildFirstLoadInvalidValues()
@@ -385,7 +447,7 @@ static int ChildFirstLoadInvalidValues()
     CHILD_CHECK(memcmp(active, DNSFailover_GetCandidateConfig(), sizeof(*active)) == 0);
     CHILD_CHECK(g_t2EventSCount == 2);
     CHILD_CHECK(strcmp(g_t2EventSValue, "default") == 0);
-    return 0;
+    return FinishFreshLoadChild(0);
 }
 
 static int ChildFirstLoadEnabledOverride()
@@ -402,7 +464,7 @@ static int ChildFirstLoadEnabledOverride()
     CHILD_CHECK(g_t2EventSCount == 1);
     CHILD_CHECK(strcmp(g_t2EventSMarker, DNS_FAILOVER_T2_ENABLED) == 0);
     CHILD_CHECK(strcmp(g_t2EventSValue, "override") == 0);
-    return 0;
+    return FinishFreshLoadChild(0);
 }
 
 static int ChildSecondLoadIsNoop()
@@ -418,7 +480,7 @@ static int ChildSecondLoadIsNoop()
 
     CHILD_CHECK(DNSFailover_GetActiveConfig()->ReplyDeadline == 4321UL);
     CHILD_CHECK(g_t2EventSCount == 0);
-    return 0;
+    return FinishFreshLoadChild(0);
 }
 
 class DNSFailoverFreshLoadTest : public DNSFailoverTest
@@ -439,6 +501,11 @@ protected:
 
     std::string savedStyle;
 };
+
+TEST_F(DNSFailoverFreshLoadTest, EnsureLoaded_FirstLoad_UsesOverrideFile)
+{
+    EXPECT_EXIT(_exit(ChildFirstLoadOverrideFile()), ::testing::ExitedWithCode(0), "");
+}
 
 TEST_F(DNSFailoverFreshLoadTest, EnsureLoaded_NoFile_UsesDefaults)
 {
