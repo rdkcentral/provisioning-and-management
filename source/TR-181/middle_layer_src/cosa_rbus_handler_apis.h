@@ -395,6 +395,24 @@ rbusError_t devCtrlRbusInit();
 void Cosa_Rbus_Handler_SubscribeWanStatusEvent( void );
 #endif /**  RBUS_BUILD_FLAG_ENABLE && !_HUB4_PRODUCT_REQ_ && !RDKB_EXTENDER_ENABLED */
 
+#if defined(RDK_ONEWIFI) && defined(RBUS_BUILD_FLAG_ENABLE)
+/**
+ * @brief Reads Device.WiFi.Repurposed2GVap.Status via RBUS.
+ *
+ * @param[out] pStatus Status value.
+ * @return 0 on success, -1 on failure.
+ */
+int Cosa_Rbus_Handler_GetRepurposedVapStatus(bool *pStatus);
+
+/**
+ * @brief Starts the repurposed 2.4GHz VAP handler and subscribes (async) to
+ *        Device.WiFi.Repurposed2GVap.Status value change.
+ *
+ * @return None
+ */
+void Cosa_Rbus_Handler_SubscribeRepurposedVapStatus( void );
+#endif /* RDK_ONEWIFI && RBUS_BUILD_FLAG_ENABLE */
+
 #if defined (RBUS_WAN_IP)
 typedef struct {
     char* event_name;
